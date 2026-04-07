@@ -3,13 +3,14 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK_INTERVAL_SECONDS="${CHECK_INTERVAL_SECONDS:-60}"
-GPU_MAX_USED_MIB="${GPU_MAX_USED_MIB:-10000}"
+GPU_MAX_USED_MIB="${GPU_MAX_USED_MIB:-80000}"
 GPU_MAX_UTIL_PERCENT="${GPU_MAX_UTIL_PERCENT:-10}"
 STATE_DIR="${STATE_DIR:-$ROOT_DIR/.state/h200_autolaunch}"
 LOG_PATH="${LOG_PATH:-$STATE_DIR/watch.log}"
 RUN_ONCE="${RUN_ONCE:-0}"
 SP8192_MIN_TRAIN_SHARDS="${SP8192_MIN_TRAIN_SHARDS:-80}"
 SP4096_MIN_TRAIN_SHARDS="${SP4096_MIN_TRAIN_SHARDS:-143}"
+HOLD_FOR_STRONGER_BUILDS="${HOLD_FOR_STRONGER_BUILDS:-1}"
 
 mkdir -p "$STATE_DIR"
 touch "$LOG_PATH"
@@ -75,22 +76,38 @@ pick_launch() {
     echo "bash $ROOT_DIR/scripts/icrn_h200_upstream_pr1445_proxybudget.sh"
     return 0
   fi
+  if [[ "$HOLD_FOR_STRONGER_BUILDS" == "1" ]]; then
+    if pgrep -af "$ROOT_DIR/scripts/setup_sp8192_prefix_data.sh" >/dev/null \
+      || pgrep -af "download_hf_docs_and_tokenize.py.*tokenizer_specs_sp8192.json" >/dev/null; then
+      log "holding_for_sp8192_build"
+      return 1
+    fi
+    if pgrep -af "$ROOT_DIR/scripts/setup_sp4096_prefix_data.sh" >/dev/null \
+      || pgrep -af "download_hf_docs_and_tokenize.py.*tokenizer_specs_sp4096.json" >/dev/null; then
+      log "holding_for_sp4096_build"
+      return 1
+    fi
+  fi
   echo "bash $ROOT_DIR/scripts/icrn_h200_upstream_pr1019_proxybudget.sh"
 }
 
 launch_next() {
   local cmd
-  cmd="$(pick_launch)"
+  if ! cmd="$(pick_launch)"; then
+    return 1
+  fi
   log "launching: $cmd"
   bash -lc "$cmd" 2>&1 | tee -a "$LOG_PATH"
   exit "${PIPESTATUS[0]}"
 }
 
-log "watch_start interval=${CHECK_INTERVAL_SECONDS}s gpu_max_used_mib=${GPU_MAX_USED_MIB} gpu_max_util_percent=${GPU_MAX_UTIL_PERCENT}"
+log "watch_start interval=${CHECK_INTERVAL_SECONDS}s gpu_max_used_mib=${GPU_MAX_USED_MIB} gpu_max_util_percent=${GPU_MAX_UTIL_PERCENT} hold_for_stronger_builds=${HOLD_FOR_STRONGER_BUILDS}"
 
 while true; do
   if gpu_is_free_enough; then
-    launch_next
+    if ! launch_next; then
+      log "launch_deferred"
+    fi
   fi
   if [[ "$RUN_ONCE" == "1" ]]; then
     log "run_once_exit"

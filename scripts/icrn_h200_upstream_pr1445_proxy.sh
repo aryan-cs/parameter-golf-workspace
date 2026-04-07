@@ -10,6 +10,8 @@ DATA_DIR="${DATA_DIR:-$ROOT_DIR/data}"
 TIMED_MODE="${TIMED_MODE:-0}"
 STACK_DEFAULT_ITERATIONS="${STACK_DEFAULT_ITERATIONS:-5102}"
 STACK_DEFAULT_MAX_WALLCLOCK_SECONDS="${STACK_DEFAULT_MAX_WALLCLOCK_SECONDS:-4539}"
+MIN_TRAIN_SHARDS="${MIN_TRAIN_SHARDS:-143}"
+ALLOW_PARTIAL_DATA="${ALLOW_PARTIAL_DATA:-0}"
 
 run_suffix=""
 if [[ "$TIMED_MODE" == "1" ]]; then
@@ -20,10 +22,28 @@ if [[ "$TIMED_MODE" == "1" ]]; then
 fi
 
 RUN_ID="${RUN_ID:-h200_upstream_pr1445_proxy600${run_suffix}_seed${SEED}}"
-PATCH_RUN_DIR="${PATCH_RUN_DIR:-$ROOT_DIR/../parameter-golf-pr1445-run-${RUN_ID}}"
+PATCH_RUN_DIR="${PATCH_RUN_DIR:-$ROOT_DIR/.archive/run-snapshots/parameter-golf-pr1445-run-${RUN_ID}}"
 LOG_PATH="${LOG_PATH:-$LOG_DIR/${RUN_ID}.txt}"
 
-mkdir -p "$LOG_DIR"
+mkdir -p "$(dirname "$PATCH_RUN_DIR")" "$LOG_DIR"
+
+TOKENIZER_PATH="$DATA_DIR/tokenizers/fineweb_4096_bpe.model"
+DATASET_DIR="$DATA_DIR/datasets/fineweb10B_sp4096"
+if [[ ! -f "$TOKENIZER_PATH" ]]; then
+  echo "missing tokenizer at $TOKENIZER_PATH" >&2
+  exit 1
+fi
+if [[ ! -d "$DATASET_DIR" ]]; then
+  echo "missing dataset directory at $DATASET_DIR" >&2
+  exit 1
+fi
+shopt -s nullglob
+train_shards=( "$DATASET_DIR"/fineweb_train_*.bin )
+shopt -u nullglob
+if (( ${#train_shards[@]} < MIN_TRAIN_SHARDS )) && [[ "$ALLOW_PARTIAL_DATA" != "1" ]]; then
+  echo "refusing partial sp4096 dataset: found ${#train_shards[@]} train shards at $DATASET_DIR, need >= $MIN_TRAIN_SHARDS" >&2
+  exit 1
+fi
 
 if ! git -C "$ROOT_DIR" show-ref --verify --quiet "$PR_REF"; then
   git -C "$ROOT_DIR" fetch https://github.com/openai/parameter-golf.git pull/1445/head:"$PR_REF"

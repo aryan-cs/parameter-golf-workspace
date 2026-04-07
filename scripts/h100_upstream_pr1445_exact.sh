@@ -9,10 +9,10 @@ SEED="${SEED:-42}"
 DATA_DIR="${DATA_DIR:-$ROOT_DIR/data}"
 
 RUN_ID="${RUN_ID:-h100_upstream_pr1445_exact_seed${SEED}}"
-PATCH_RUN_DIR="${PATCH_RUN_DIR:-$ROOT_DIR/../parameter-golf-pr1445-run-${RUN_ID}}"
+PATCH_RUN_DIR="${PATCH_RUN_DIR:-$ROOT_DIR/.archive/run-snapshots/parameter-golf-pr1445-run-${RUN_ID}}"
 LOG_PATH="${LOG_PATH:-$LOG_DIR/${RUN_ID}.txt}"
 
-mkdir -p "$LOG_DIR"
+mkdir -p "$(dirname "$PATCH_RUN_DIR")" "$LOG_DIR"
 
 if ! git -C "$ROOT_DIR" show-ref --verify --quiet "$PR_REF"; then
   git -C "$ROOT_DIR" fetch https://github.com/openai/parameter-golf.git pull/1445/head:"$PR_REF"

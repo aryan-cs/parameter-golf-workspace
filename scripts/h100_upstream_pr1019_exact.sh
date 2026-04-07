@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORKTREE_DIR="${WORKTREE_DIR:-$ROOT_DIR/../parameter-golf-pr1019-worktree}"
+WORKTREE_DIR="${WORKTREE_DIR:-$ROOT_DIR/.archive/worktree-local-state/parameter-golf-pr1019-worktree}"
 RECORD_DIR_REL="records/track_10min_16mb/2026-03-25_ValCalib_GPTQ_XSA_BigramHash3072"
 LOG_DIR="${LOG_DIR:-$ROOT_DIR/records/track_non_record_16mb/2026-03-24_H200_LeakyReLU_LegalTTT_FlashFallback/logs}"
 SEED="${SEED:-42}"
@@ -10,10 +10,10 @@ DATA_PATH="${DATA_PATH:-$ROOT_DIR/data/datasets/fineweb10B_sp1024}"
 TOKENIZER_PATH="${TOKENIZER_PATH:-$ROOT_DIR/data/tokenizers/fineweb_1024_bpe.model}"
 
 RUN_ID="${RUN_ID:-h100_upstream_pr1019_exact_seed${SEED}}"
-PATCH_RUN_DIR="${PATCH_RUN_DIR:-$ROOT_DIR/../parameter-golf-pr1019-run-${RUN_ID}}"
+PATCH_RUN_DIR="${PATCH_RUN_DIR:-$ROOT_DIR/.archive/run-snapshots/parameter-golf-pr1019-run-${RUN_ID}}"
 LOG_PATH="${LOG_PATH:-$LOG_DIR/${RUN_ID}.txt}"
 
-mkdir -p "$LOG_DIR"
+mkdir -p "$(dirname "$WORKTREE_DIR")" "$(dirname "$PATCH_RUN_DIR")" "$LOG_DIR"
 
 if ! git -C "$ROOT_DIR" show-ref --verify --quiet refs/heads/pr1019; then
   git -C "$ROOT_DIR" fetch https://github.com/openai/parameter-golf.git pull/1019/head:pr1019
