@@ -5105,3 +5105,300 @@ This file is append-only. Every meaningful code change, run, hypothesis kill, pr
 - Next step:
   - Commit and push the organizer-approval bookkeeping plus the chunked PR755 setup script.
   - Use detached shard-range PR755 setup jobs to accumulate roughly `55-60` gravity train shards plus the val shard, then launch the full `76.9 min` H200 proxy-budget PR755 train.
+
+## 2026-04-07 17:00 UTC - Re-anchor to merged PR1019 gate, demote PR755, and open the under-budget artifact-eval lane
+
+- Commit: `uncommitted`
+- Objective:
+  - Realign the repo with the current public state before spending more H200 time on stale or questionable paths.
+- Findings:
+  - The confirmed official leaderboard target has moved from PR `#549` (`1.1194`) to merged PR `#1019` (`1.11473509`).
+  - PR `#755`, which we had staged as the main next tokenizer lane, is under upstream tokenizer-correctness scrutiny around byte counting when standalone `▁` is missing. Treat it as unsafe until corrected or clearly resolved.
+  - We already have one trustworthy under-budget training artifact in-repo:
+    - `final_model_h100proxy7185_seed1337.int6.ptz`
+    - paired with `final_model_h100proxy7185_seed1337.pt`
+    - trained at `4,615,816 ms`, exactly on the current H200-equivalent cap
+  - That makes “valid train + stronger legal eval” the fastest local lane to pressure-test before a new 70-80 minute training run.
+- Command or config:
+  - Updated [README.md](/home/aryang9/sandbox/parameter-golf/README.md), [records/track_non_record_16mb/2026-03-24_H200_LeakyReLU_LegalTTT_FlashFallback/README.md](/home/aryang9/sandbox/parameter-golf/records/track_non_record_16mb/2026-03-24_H200_LeakyReLU_LegalTTT_FlashFallback/README.md), and [scripts/record_push_status.py](/home/aryang9/sandbox/parameter-golf/scripts/record_push_status.py) so the repo now targets the merged PR `#1019` bar instead of the stale PR `#549` one.
+  - Launched a live under-budget artifact-eval smoke on the `7185`-step artifact using the strongest in-repo legal n-gram recipe (`record659_conf07` settings) with:
+    - artifact: `final_model_h100proxy7185_seed1337.int6.ptz`
+    - template: `final_model_h100proxy7185_seed1337.pt`
+    - log: `logs/h200_artifact_ngram_record659_conf07_h100proxy7185_smoke.txt`
+  - Fetched merged PR `#1019` locally for inspection as the next clean architecture fallback.
+- Result:
+  - The repo’s acceptance gate now matches the actual public leaderboard.
+  - PR755 is no longer presented here as a clean default.
+  - The H200 is actively testing whether our already-valid under-budget artifact can be promoted with a stronger legal eval-side method.
+- Decision:
+  - Prioritize the under-budget artifact-eval lane first.
+  - If that fails, pivot the next serious training run to PR `#1019`, not PR755.
+- Next step:
+  - Let the `record659_conf07` under-budget smoke finish.
+  - If the smoke is healthy, launch the full under-budget artifact eval detached and package it if it clears the merged PR `#1019` bar.
+
+## 2026-04-07 17:50 UTC - Correct the public open frontier, patch PR1019 launchers for this sandbox, and document the live H200 blocker
+
+- Commit: `uncommitted`
+- Objective:
+  - Replace stale or misleading open-frontier assumptions with the latest clean public picture.
+  - Get the newly added PR1019 H200 launchers actually runnable inside this sandbox.
+  - Determine whether we can promote a real train today or whether the box itself is the blocker.
+- Findings:
+  - The under-budget local `7185`-step artifact is not a winning lane. Full-val legal n-gram smoke on `final_model_h100proxy7185_seed1337.*` came back at `1.71324733`, so it is not worth more record-hunting time.
+  - PR `#1420`'s `1.08014` n-gram-tilt result is not a clean public gate right now. PR `#1437` explicitly states the same kernel family had an Issue `#1017` causality leak and reclassifies its corrected `1.08091` run as a diagnostic, not a record claim.
+  - The strongest clean public open anchor we currently trust is PR `#1413` at `1.08279384`, but this sandbox does not currently have the required `sp8192` dataset/tokenizer assets:
+    - missing `data/datasets/fineweb10B_sp8192`
+    - missing `data/tokenizers/fineweb_8192_bpe.model`
+  - The strongest runnable local fallback remains merged PR `#1019` on the existing `sp1024` assets.
+  - The H200 itself is currently not healthy for real training:
+    - `nvidia-smi` reports `~139.6 GiB / 143.8 GiB` used and `100%` utilization
+    - no visible owning process is reported
+    - user-level `nvidia-smi --gpu-reset -i 0` is blocked by permissions
+    - `sudo` is unavailable because the container has `no new privileges`
+- Command or config:
+  - Fetched PRs `#1019`, `#1413`, `#1420`, and `#1437` locally and inspected their record folders / `submission.json` files directly.
+  - Patched [scripts/icrn_h200_upstream_pr1019_proxy.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1019_proxy.sh) and [scripts/h100_upstream_pr1019_exact.sh](/home/aryang9/sandbox/parameter-golf/scripts/h100_upstream_pr1019_exact.sh) so they use the repo venv interpreter explicitly instead of relying on a broken sandbox `activate` / `torchrun` path:
+    - `.venv/bin/torchrun` had a stale shebang to `/home/aryang9/parameter-golf/.venv/bin/python`
+    - `.venv/bin/activate` still exported `VIRTUAL_ENV=/home/aryang9/parameter-golf/.venv`
+    - the fixed launchers now call `"$ROOT_DIR/.venv/bin/python" -m torch.distributed.run ...`
+  - Ran a real PR1019 H200 smoke:
+    - `SEED=42 ITERATIONS=20 MAX_WALLCLOCK_SECONDS=120 TRAIN_LOG_EVERY=5 VAL_LOSS_EVERY=20 RUN_ID=h200_upstream_pr1019_smoke_seed42 bash scripts/icrn_h200_upstream_pr1019_proxy.sh`
+  - The smoke progressed through startup, compile, and warmup setup, then failed with a real CUDA OOM during the first warmup forward:
+    - our process used only `~3.42 GiB`
+    - the GPU had only `~76 MiB` free because of the hidden saturated device state
+  - Updated [README.md](/home/aryang9/sandbox/parameter-golf/README.md) and [scripts/record_push_status.py](/home/aryang9/sandbox/parameter-golf/scripts/record_push_status.py) so the repo now treats PR `#1413` as the clean open anchor and stops using PR `#1420` as the practical public gate.
+- Result:
+  - The PR1019 launchers are now correct for this sandbox and get as far as real model execution.
+  - We have a much cleaner public-state picture:
+    - merged leaderboard best: PR `#1019` at `1.11473509`
+    - strongest clean open anchor: PR `#1413` at `1.08279384`
+    - PR `#1420` / `#1437` n-gram scores are not clean record gates
+  - We still do not have a fresh submit-ready winner from this machine because the H200 is saturated by a hidden/leaked context we cannot reset from inside the container.
+- Decision:
+  - Keep PR1019 as the strongest runnable local baseline on the current assets.
+  - Treat PR1413 as the clean public bar to study, not a local run target, until `sp8192` assets exist here.
+  - Do not trust the current H200 timing or memory environment for record runs until the hidden device occupancy is cleared.
+- Next step:
+  - Once the H200 is actually free, rerun the PR1019 smoke and then promote to the full `4,615,816 ms` proxy-budget run.
+  - If we want to chase the best clean open public stack locally, provision the `sp8192` dataset/tokenizer pair first and only then add PR1413 launchers.
+
+## 2026-04-07 18:00 UTC - Add SP8192 prefix-data prep and stage the clean PR1413 launcher path
+
+- Commit: `uncommitted`
+- Objective:
+  - Turn the clean PR `#1413` open-anchor lane into something we can actually stage locally instead of just citing it.
+  - Avoid rebuilding a full 10B `sp8192` export when we only need the first training-shard prefix for local H200 work.
+- Findings:
+  - The published docs cache behind the challenge manifest is available, but `docs_selected.jsonl` is about `48.17 GB`, so any `sp8192` rebuild should stop early once we have the needed training-shard prefix.
+  - The repo had no existing `sp8192` tokenizer config or partial-export knob; the standalone exporter always ran to the end of the docs stream.
+  - PR `#1413`'s actual trainer can be decoded directly from the checked-in minified wrapper. It uses:
+    - `DATA_DIR`
+    - `QK_GAIN_INIT`
+    - `TTT_ENABLED`
+    - `TTT_LR`
+    - `TTT_EPOCHS`
+    - `TTT_FREEZE_BLOCKS`
+    - and derives its tokenizer/data paths from `DATA_DIR/datasets/fineweb10B_sp8192` and `DATA_DIR/tokenizers/fineweb_8192_bpe.model`
+- Command or config:
+  - Patched [data/download_hf_docs_and_tokenize.py](/home/aryang9/sandbox/parameter-golf/data/download_hf_docs_and_tokenize.py) to add `--max-train-shards`, allowing full validation export plus an early stop after a requested number of complete training shards.
+  - Added [data/tokenizer_specs_sp8192.json](/home/aryang9/sandbox/parameter-golf/data/tokenizer_specs_sp8192.json) as the local `sp8192` tokenizer spec.
+  - Added [scripts/setup_sp8192_prefix_data.sh](/home/aryang9/sandbox/parameter-golf/scripts/setup_sp8192_prefix_data.sh), which:
+    - builds the `sp8192` tokenizer/export under `.state/sp8192_data_build`
+    - symlinks the resulting tokenizer and dataset into `data/tokenizers/` and `data/datasets/`
+    - writes `data/manifest_sp8192.json` without clobbering the existing `sp1024` manifest
+  - Added clean PR `#1413` launchers:
+    - [scripts/icrn_h200_upstream_pr1413_proxy.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1413_proxy.sh)
+    - [scripts/icrn_h200_upstream_pr1413_proxybudget.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1413_proxybudget.sh)
+    - [scripts/h100_upstream_pr1413_exact.sh](/home/aryang9/sandbox/parameter-golf/scripts/h100_upstream_pr1413_exact.sh)
+    - [scripts/h100_upstream_pr1413_exact_3seed.sh](/home/aryang9/sandbox/parameter-golf/scripts/h100_upstream_pr1413_exact_3seed.sh)
+  - Wired PR1413 into [scripts/record_push_status.py](/home/aryang9/sandbox/parameter-golf/scripts/record_push_status.py) so the status tool now knows the clean open-anchor path and the matching exact rerun commands.
+  - Validated:
+    - `python -m py_compile data/download_hf_docs_and_tokenize.py`
+    - synthetic prefix-export smoke proving `max_train_shards=2` writes full val plus exactly two train shards
+    - `bash -n` on the new PR1413 / `sp8192` scripts
+    - `python -m py_compile scripts/record_push_status.py`
+  - Started the real `sp8192` prefix build with:
+    - `MATCHED_FINEWEB_SP_BATCH_SIZE=2048 MATCHED_FINEWEB_TOKENIZER_THREADS=16 MAX_TRAIN_SHARDS=80 TOKENIZER_TRAIN_DOCS=5000000 bash scripts/setup_sp8192_prefix_data.sh`
+- Result:
+  - The clean PR1413 lane is now locally launch-ready in code.
+  - The main remaining blocker for actually running it is data completion plus the still-saturated H200.
+  - `sp8192` data prep is now running live under `.state/sp8192_data_build`.
+- Additional automation:
+  - Added [scripts/watch_h200_and_launch_next.sh](/home/aryang9/sandbox/parameter-golf/scripts/watch_h200_and_launch_next.sh), a lightweight H200 watcher that:
+    - polls `nvidia-smi`
+    - launches PR1413 automatically once `sp8192` data exists and the GPU is sufficiently free
+    - otherwise launches PR1019 as the next runnable fallback
+  - Started the watcher live with:
+    - `CHECK_INTERVAL_SECONDS=60 bash scripts/watch_h200_and_launch_next.sh`
+- Decision:
+  - Keep the live `sp8192` prefix build running in the background while the H200 remains blocked.
+  - Keep the H200 watcher running in the background so the first real training run starts as soon as the device becomes usable.
+  - Once the data exists, PR1413 becomes the strongest clean public baseline we can stage locally.
+- Next step:
+  - Monitor the live `sp8192` build through docs download, tokenizer training, and shard export.
+  - If the H200 clears before the `sp8192` build finishes, continue with PR1019 first; otherwise promote PR1413 as soon as both the data and GPU are ready.
+
+## 2026-04-07 18:12 UTC - Stage the practical PR1445 lane alongside PR1413
+
+- Commit: `uncommitted`
+- Objective:
+  - Reduce idle time behind the blocked H200 by preparing a second strong public lane that is easier to stage locally than the `sp8192` path.
+  - Keep PR `#1413` as the strongest clean public anchor, but add PR `#1445` as the strongest practical open budget-legal alternative that ships a self-contained trainer.
+- Findings:
+  - GitHub activity moved again on `2026-04-07`:
+    - PR `#1445`: `1.0889` (3-seed mean, open record claim, `sp4096`, no mandatory TTT)
+    - PR `#1446`: `1.09596320` (open non-record unlimited-compute reference)
+    - PR `#1440`: `1.1026` (single-seed budget submission)
+  - PR `#1413` still remains the stronger clean open anchor numerically at `1.08279384`, so it stays the best public bar.
+  - PR `#1445` is still valuable locally because:
+    - it ships a self-contained `train_gpt.py` under its record folder
+    - it uses standard score-only sliding-window evaluation
+    - its logged H100 run shows `train_shards: 143`, `VOCAB_SIZE=4096`, `RECUR_LAYERS=3,4,5`, `RECUR_START_STEP=2000`, `WARMDOWN_FRAC=0.72`, `EMA_DECAY=0.9965`, and `TTT_ENABLED=False`
+- Command or config:
+  - Added [data/tokenizer_specs_sp4096.json](/home/aryang9/sandbox/parameter-golf/data/tokenizer_specs_sp4096.json).
+  - Added [scripts/setup_sp4096_prefix_data.sh](/home/aryang9/sandbox/parameter-golf/scripts/setup_sp4096_prefix_data.sh) with defaults tuned to the upstream logs:
+    - `MAX_TRAIN_SHARDS=143`
+    - `TOKENIZER_TRAIN_DOCS=5000000`
+    - output under `.state/sp4096_data_build`
+    - symlinks into `data/tokenizers/fineweb_4096_bpe.*` and `data/datasets/fineweb10B_sp4096`
+  - Added PR `#1445` launchers:
+    - [scripts/icrn_h200_upstream_pr1445_proxy.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1445_proxy.sh)
+    - [scripts/icrn_h200_upstream_pr1445_proxybudget.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1445_proxybudget.sh)
+    - [scripts/h100_upstream_pr1445_exact.sh](/home/aryang9/sandbox/parameter-golf/scripts/h100_upstream_pr1445_exact.sh)
+    - [scripts/h100_upstream_pr1445_exact_3seed.sh](/home/aryang9/sandbox/parameter-golf/scripts/h100_upstream_pr1445_exact_3seed.sh)
+  - These launchers materialize the upstream record folder directly from `refs/tmp/pr1445` with `git archive`, then run the shipped trainer under the repo venv.
+  - Updated [scripts/watch_h200_and_launch_next.sh](/home/aryang9/sandbox/parameter-golf/scripts/watch_h200_and_launch_next.sh) so the auto-launch priority is now:
+    - PR `#1413` if `sp8192` assets exist
+    - PR `#1445` if `sp4096` assets exist
+    - PR `#1019` otherwise
+  - Updated [scripts/record_push_status.py](/home/aryang9/sandbox/parameter-golf/scripts/record_push_status.py) and [README.md](/home/aryang9/sandbox/parameter-golf/README.md) so the new PR1445 lane is visible in repo status/reporting without displacing PR1413 as the clean open anchor.
+- Result:
+  - The workspace now has a concrete `sp4096` + PR1445 lane ready to activate.
+  - This gives us a more practical middle path between the already-runnable PR1019 fallback and the stronger but heavier PR1413 `sp8192` path.
+- Decision:
+  - Keep PR1413 as the first-choice public bar once `sp8192` finishes.
+  - Prepare PR1445 as the next-best local staging lane in parallel.
+  - Keep the H200 watcher pointed at the strongest available ready-to-run branch instead of hard-coding PR1019 as the only fallback.
+- Next step:
+  - Validate the new PR1445 scripts with syntax checks and a local materialization smoke.
+  - Start the `sp4096` data build if CPU pressure allows it without stalling the live `sp8192` tokenizer build.
+
+## 2026-04-07 18:28 UTC - Tighten stack-specific H200-equivalent budgets for PR1413 and PR1445
+
+- Commit: `uncommitted`
+- Objective:
+  - Make the H200 launcher defaults reflect the actual upstream 8xH100 wallclock of each candidate stack, not just the repo-wide generic proxy ceiling.
+- Findings:
+  - PR `#1413` seed-42 upstream log stops at:
+    - `5082` steps
+    - `588015 ms`
+    - `115.7054 ms/step` on `8xH100`
+  - PR `#1445` seed-42 upstream log stops at:
+    - `5102` steps
+    - `590087 ms`
+    - `115.6580 ms/step` on `8xH100`
+  - Using the repo's approved H100->H200 slowdown factor:
+    - `642.42 / 83.51 = 7.692731409`
+  - This implies stack-specific H200-equivalent train caps of:
+    - PR `#1413`: `4,523,441 ms` (`~75.39 min`)
+    - PR `#1445`: `4,539,381 ms` (`~75.66 min`)
+  - Both are validly below the generic local ceiling of `4,615,816 ms`, but they are more faithful to the original 8xH100 wallclock.
+- Command or config:
+  - Patched [scripts/icrn_h200_upstream_pr1413_proxy.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1413_proxy.sh) so its direct defaults now match the PR1413 upstream timing:
+    - `STACK_DEFAULT_ITERATIONS=5082`
+    - `STACK_DEFAULT_MAX_WALLCLOCK_SECONDS=4523`
+  - Patched [scripts/icrn_h200_upstream_pr1445_proxy.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1445_proxy.sh) similarly:
+    - `STACK_DEFAULT_ITERATIONS=5102`
+    - `STACK_DEFAULT_MAX_WALLCLOCK_SECONDS=4539`
+  - Timed-mode defaults now inherit the same stack-specific H200 wallclock instead of incorrectly defaulting to `596s`.
+- Result:
+  - The direct H200 proxy launchers and the guarded `proxybudget` wrappers now agree on stack-correct budgets.
+  - This brings the local launch math closer to the user's actual requirement: honor the original 8xH100 10-minute budget through a calibrated H200 equivalent rather than blindly using the baseline stack's max envelope.
+- Next step:
+  - Relaunch the tokenizer builders and watcher in a persistence mechanism that survives shell teardown.
+  - Once the GPU becomes usable and a tokenizer lane is ready, launch the strongest available candidate under its own stack-specific H200-equivalent budget.
+
+## 2026-04-07 18:27 UTC - Tighten PR1413 and PR1445 to stack-specific H200-equivalent budgets
+
+- Commit: `uncommitted`
+- Objective:
+  - Replace the generic `76.9 min / 7185 step` proxy default for the strongest public lanes with per-stack budgets derived from their actual `8xH100` training logs.
+- Findings:
+  - PR `#1413` upstream `train_seed42.log` stops at `5082` steps and `588015 ms` on `8xH100`.
+  - PR `#1445` upstream `train_seed42.log` stops at `5102` steps and `590087 ms` on `8xH100`.
+  - Using the repo's approved H100->H200 ratio (`642.42 / 83.51 ~= 7.6927314`) gives:
+    - PR `#1413`: `~4,523,441 ms` (`~4523s`)
+    - PR `#1445`: `~4,539,381 ms` (`~4539s`)
+  - Both are under the generic H200 proxy ceiling of `4,615,816 ms`, but they are stricter and better aligned with the original 10-minute rule for those exact stacks.
+- Command or config:
+  - Updated [scripts/icrn_h200_upstream_pr1413_proxybudget.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1413_proxybudget.sh):
+    - `ITERATIONS=5082`
+    - `MAX_WALLCLOCK_SECONDS=4523`
+  - Updated [scripts/icrn_h200_upstream_pr1445_proxybudget.sh](/home/aryang9/sandbox/parameter-golf/scripts/icrn_h200_upstream_pr1445_proxybudget.sh):
+    - `ITERATIONS=5102`
+    - `MAX_WALLCLOCK_SECONDS=4539`
+  - Updated [README.md](/home/aryang9/sandbox/parameter-golf/README.md) to document the stack-specific equivalence math.
+- Result:
+  - The strongest public launchers now enforce a candidate-specific H200 budget by default instead of only a generic ceiling.
+- Decision:
+  - Keep the generic proxy cap as the repo-wide upper guardrail.
+  - Use the tighter stack-specific defaults for actual PR1413 / PR1445 launches.
+- Next step:
+  - Relaunch the tokenizer builds and the watcher under tracked long-running sessions so they survive this environment cleanly.
+
+## 2026-04-07 18:31 UTC - Add reusable SentencePiece-model hooks for sp8192/sp4096 prep
+
+- Commit: `uncommitted`
+- Objective:
+  - Make tokenizer/data prep recover faster by allowing us to reuse an already-trusted SentencePiece model instead of retraining it from raw docs every time.
+- Findings:
+  - There is no cached `fineweb_4096_bpe.model` in the workspace outside `.git`, so the `sp4096` lane still needs local tokenizer training for now.
+  - There are multiple cached `fineweb_8192_bpe.model` artifacts already on disk, including archived run snapshots and the fetched `pr1413` tree.
+  - This means the `sp8192` lane can plausibly skip tokenizer training entirely on the next retry and go straight to dataset export.
+- Command or config:
+  - Patched [scripts/setup_sp8192_prefix_data.sh](/home/aryang9/sandbox/parameter-golf/scripts/setup_sp8192_prefix_data.sh) to accept:
+    - `REUSE_SP_MODEL_PATH=/abs/path/to/fineweb_8192_bpe.model`
+    - which is forwarded as `--reuse-sp-model 8192=...`
+  - Patched [scripts/setup_sp4096_prefix_data.sh](/home/aryang9/sandbox/parameter-golf/scripts/setup_sp4096_prefix_data.sh) similarly for:
+    - `REUSE_SP_MODEL_PATH=/abs/path/to/fineweb_4096_bpe.model`
+    - forwarded as `--reuse-sp-model 4096=...`
+  - Updated [README.md](/home/aryang9/sandbox/parameter-golf/README.md) to document the new reuse hook.
+- Result:
+  - Future retries no longer need to pay the SentencePiece training cost if a trusted model is already available locally.
+  - The `sp8192` lane now has a clear recovery fast-path using the archived upstream tokenizer.
+- Next step:
+  - Let the current persistent tokenizer builds continue.
+  - If the `sp8192` trainer fails again, restart it immediately with a reused upstream `fineweb_8192_bpe.model` and continue directly to shard export.
+
+## 2026-04-07 18:34 UTC - Prove sp8192 reuse works and guard the watcher against partial prefix builds
+
+- Commit: `uncommitted`
+- Objective:
+  - Validate the new `REUSE_SP_MODEL_PATH` fast path for `sp8192`.
+  - Prevent the H200 watcher from mistaking a tiny smoke prefix build for a launch-ready dataset family.
+- Findings:
+  - A 1-shard `sp8192` smoke using a reused upstream tokenizer completed successfully:
+    - `REUSE_SP_MODEL_PATH=$PWD/.state/prebuilt_tokenizers/fineweb_8192_bpe.model`
+    - `BUILD_ROOT=$PWD/.state/sp8192_reuse_smoke`
+    - `MAX_TRAIN_SHARDS=1`
+  - The smoke produced:
+    - `fineweb_val_000000.bin`
+    - `fineweb_train_000000.bin`
+    - `manifest.json`
+    - tokenizer artifacts under `.state/sp8192_reuse_smoke/tokenizers/`
+  - That proves the prior bottleneck was the SentencePiece-training phase, not the shard-export code.
+  - The smoke also relinked `data/datasets/fineweb10B_sp8192` and `data/tokenizers/fineweb_8192_bpe.*`, which would have incorrectly made the watcher think the PR1413 lane was ready even though only one train shard existed.
+- Command or config:
+  - Patched [scripts/watch_h200_and_launch_next.sh](/home/aryang9/sandbox/parameter-golf/scripts/watch_h200_and_launch_next.sh) so readiness now requires:
+    - tokenizer symlink exists
+    - dataset symlink exists
+    - `data/manifest_sp8192.json` reports at least `80` train shards for `sp8192`
+    - `data/manifest_sp4096.json` reports at least `143` train shards for `sp4096`
+  - Updated [README.md](/home/aryang9/sandbox/parameter-golf/README.md) to document that watcher behavior.
+- Result:
+  - We now have proof that the `sp8192` reuse fast path works.
+  - The watcher is protected against partial-smoke false positives.
+- Next step:
+  - Start the full `80`-shard `sp8192` export using the reused upstream tokenizer model.
+  - Let the `sp4096` lane continue as a secondary fallback while the GPU remains blocked.

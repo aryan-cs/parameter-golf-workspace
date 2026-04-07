@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import inspect
 import io
 import json
 import lzma
@@ -330,12 +331,45 @@ def eval_val_sliding_ttt_ngram(
         pass_skipped = 0
 
         ttt_params = control_params = matrix_params = head_params = bank_mask_items = None
+        proj_params: list[torch.Tensor] = []
+        fc_params: list[torch.Tensor] = []
         optimizer = None
         if do_adapt:
-            ttt_params, control_params, matrix_params, head_params, bank_mask_items = mod.configure_ttt_params(
-                args, base_model, log0=log
-            )
-            optimizer = mod.build_ttt_optimizer(args, ttt_params, control_params, matrix_params, head_params)
+            configured = mod.configure_ttt_params(args, base_model, log0=log)
+            if len(configured) == 5:
+                ttt_params, control_params, matrix_params, head_params, bank_mask_items = configured
+            elif len(configured) == 7:
+                (
+                    ttt_params,
+                    control_params,
+                    matrix_params,
+                    head_params,
+                    proj_params,
+                    fc_params,
+                    bank_mask_items,
+                ) = configured
+            else:
+                raise ValueError(f"unexpected configure_ttt_params return arity: {len(configured)}")
+
+            build_sig = inspect.signature(mod.build_ttt_optimizer)
+            if len(build_sig.parameters) >= 7:
+                optimizer = mod.build_ttt_optimizer(
+                    args,
+                    ttt_params,
+                    control_params,
+                    matrix_params,
+                    head_params,
+                    proj_params,
+                    fc_params,
+                )
+            else:
+                optimizer = mod.build_ttt_optimizer(
+                    args,
+                    ttt_params,
+                    control_params,
+                    matrix_params,
+                    head_params,
+                )
 
         chunk_indices = list(range(num_chunks))
         if do_adapt and total_passes > 1 and num_chunks > 0:

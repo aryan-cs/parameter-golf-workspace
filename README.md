@@ -10,6 +10,7 @@ It is not a mirror of the public challenge repository. The goal here is to keep 
 - Development hardware: `1xH200 NVL`.
 - Submission hardware: `1xH200 NVL` under the empirical equivalence cap.
 - Reference challenge hardware: `8xH100 SXM`.
+- Current confirmed official leaderboard best: `1.11473509` from merged PR `#1019` (`AR Self-Gen GPTQ + XSA-all + BigramHash 3072x112`).
 - Current recovered lane: `records/track_non_record_16mb/2026-03-24_H200_LeakyReLU_LegalTTT_FlashFallback/`.
 - Best local recovered result so far:
   - `final_int6_sliding_window_exact = 1.11623907`
@@ -20,8 +21,25 @@ It is not a mirror of the public challenge repository. The goal here is to keep 
   - target `<= 4,615,816 ms` (`~76.9 min`)
 - Practical acceptance gate against the current public leader:
   - exact promoted run on `1xH200 NVL` must clear bytes and the `4,615,816 ms` proxy train cap
-  - submission metric must clear the confirmed official bar by `0.005` nats, so target `<= 1.1144`
+  - submission metric must clear the confirmed official bar by `0.005` nats, so target `<= 1.1118`
   - unless organizers say otherwise, keep the remaining challenge expectations unchanged, including evaluation legality and significance evidence for a new SOTA claim
+
+## Current Direction
+
+- The under-budget `7185`-step artifact (`final_model_h100proxy7185_seed1337.*`) is no longer the main winner path. Full-val eval-side smoke put its n-gram score at `1.7132`, so treat that lane as effectively dead for record purposes.
+- Public PR `#755` is no longer a clean default lane here. Its gravity-tokenizer path is under tokenizer-correctness scrutiny in the upstream thread, so treat it as blocked until we either correct the tokenizer itself or the public issue is resolved cleanly.
+- Public `1.080x` n-gram-tilt claims are not clean submission gates right now. PR `#1420` is under causality scrutiny, and PR `#1437` explicitly reclassifies its corrected `1.08091` run as a diagnostic, not a record claim.
+- The best clean public open anchor we currently trust is PR `#1413` at `1.08279384`, but this sandbox does not currently have the `sp8192` dataset/tokenizer assets needed to run that family locally.
+- PR `#1445` at `1.0889` is the strongest newly active budget-legal practical alternative we have found so far. It is weaker than PR `#1413`, but it ships a self-contained `train_gpt.py`, uses standard score-only eval, and only needs `sp4096` data, which makes it a useful local staging lane while `sp8192` finishes.
+- The strongest runnable local fallback remains merged PR `#1019` until either `sp4096` or `sp8192` data exists here.
+- The repo now includes prefix-data paths for both new tokenizer families:
+  - [scripts/setup_sp8192_prefix_data.sh](/home/aryang9/sandbox/parameter-golf/scripts/setup_sp8192_prefix_data.sh) for the clean PR `#1413` family.
+  - [scripts/setup_sp4096_prefix_data.sh](/home/aryang9/sandbox/parameter-golf/scripts/setup_sp4096_prefix_data.sh) for the practical PR `#1445` family.
+- Both setup helpers now accept an optional `REUSE_SP_MODEL_PATH=/path/to/fineweb_<vocab>_bpe.model` override, which lets us skip local SentencePiece training when we already have a trusted upstream tokenizer model on disk.
+- The H200 watcher no longer treats a tokenizer family as ready just because the symlink exists; it now checks `data/manifest_sp*.json` and requires the intended train-shard count (`80` for `sp8192`, `143` for `sp4096`) before it will auto-launch that lane.
+- The H200 launch defaults for the new public lanes now use stack-specific `8xH100 -> 1xH200` time math rather than the generic ceiling:
+  - PR `#1413`: upstream seed-42 log is `5082` steps in `588015 ms` on `8xH100`, so the local default is `5082` steps and `4523s` on `1xH200`.
+  - PR `#1445`: upstream seed-42 log is `5102` steps in `590087 ms` on `8xH100`, so the local default is `5102` steps and `4539s` on `1xH200`.
 
 ## Recommended Workflow
 
@@ -98,6 +116,36 @@ Run a single constraint-fitting H200 training proxy:
 
 ```bash
 bash scripts/icrn_h200_ttt_h100_proxy.sh
+```
+
+Build the `sp8192` prefix data needed for the clean PR `#1413` family:
+
+```bash
+bash scripts/setup_sp8192_prefix_data.sh
+```
+
+Build the `sp4096` prefix data needed for PR `#1445`:
+
+```bash
+bash scripts/setup_sp4096_prefix_data.sh
+```
+
+Launch the clean PR `#1413` H200 proxy-budget baseline once `sp8192` data exists:
+
+```bash
+bash scripts/icrn_h200_upstream_pr1413_proxybudget.sh
+```
+
+Launch the PR `#1445` H200 proxy-budget baseline once `sp4096` data exists:
+
+```bash
+bash scripts/icrn_h200_upstream_pr1445_proxybudget.sh
+```
+
+Leave a watcher running that auto-launches the next H200 baseline once the GPU is actually free:
+
+```bash
+bash scripts/watch_h200_and_launch_next.sh
 ```
 
 Launch the promoted exact `8xH100` seed-1337 candidate for an optional cross-check:

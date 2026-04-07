@@ -314,6 +314,7 @@ def export_shards(
     num_val_docs: int,
     shard_size: int,
     docs_total: int,
+    max_train_shards: int | None = None,
 ) -> dict[str, int]:
     output_dir.mkdir(parents=True, exist_ok=True)
     for pattern in ("fineweb_train_*.bin", "fineweb_val_*.bin"):
@@ -335,6 +336,7 @@ def export_shards(
     fill = 0
     split = "val"
     shards = {"val": 0, "train": 0}
+    stopped_early = False
 
     def flush() -> None:
         nonlocal fill
@@ -385,13 +387,29 @@ def export_shards(
                 pos += take
                 if fill == shard_size:
                     flush()
+                    if split == "train" and max_train_shards is not None and shards["train"] >= max_train_shards:
+                        leftover = len(toks) - pos
+                        if leftover > 0:
+                            stats["tokens_total"] -= leftover
+                            stats["tokens_train"] -= leftover
+                        stopped_early = True
+                        break
+            if stopped_early:
+                break
 
         if stats["docs_total"] and stats["docs_total"] % 100_000 == 0:
             print(f"{output_dir.name}: {stats['docs_total']}/{docs_total} docs", flush=True)
+        if stopped_early:
+            break
 
-    flush()
-    if stats["docs_total"] != docs_total:
+    if not stopped_early:
+        flush()
+    if max_train_shards is None and stats["docs_total"] != docs_total:
         raise ValueError(f"expected {docs_total} docs, exported {stats['docs_total']}")
+    if max_train_shards is not None:
+        stats["max_train_shards_requested"] = int(max_train_shards)
+        stats["partial_train_prefix"] = int(stopped_early)
+        stats["source_docs_total"] = int(docs_total)
     return stats
 
 
@@ -501,6 +519,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Limit the number of docs used for tokenizer training.",
     )
+    parser.add_argument(
+        "--max-train-shards",
+        type=int,
+        default=None,
+        help="Optionally stop after writing this many full training shards. Validation is still exported in full.",
+    )
     parser.add_argument("--skip-byte", action="store_true", help="Skip byte-tokenizer export.")
     parser.add_argument(
         "--reuse-sp-model",
@@ -516,6 +540,8 @@ def main() -> None:
     args = build_parser().parse_args()
     if args.chunk_tokens <= 0:
         raise ValueError(f"--chunk_tokens must be positive, got {args.chunk_tokens}")
+    if args.max_train_shards is not None and args.max_train_shards <= 0:
+        raise ValueError(f"--max-train-shards must be positive, got {args.max_train_shards}")
 
     output_root = Path(args.output_root).expanduser().resolve()
     output_root.mkdir(parents=True, exist_ok=True)
@@ -599,6 +625,7 @@ def main() -> None:
             num_val_docs=num_val_docs,
             shard_size=int(args.chunk_tokens),
             docs_total=docs_total,
+            max_train_shards=args.max_train_shards,
         )
         manifest["tokenizers"].append(tok["manifest"])
         manifest["datasets"].append(

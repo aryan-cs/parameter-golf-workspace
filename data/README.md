@@ -64,3 +64,16 @@ MATCHED_FINEWEB_GPT2_DECODE_BATCH_SIZE=512
 ```
 
 These control batched tokenizer encoding during shard export, tokenizer thread count, tiktoken thread count, and batched GPT-2 decode for the blobstore docs-cache path.
+
+## Prefix Exports
+
+If you only need the first training-shard prefix of a new tokenizer family, the standalone retokenizer now supports:
+
+```bash
+python3 data/download_hf_docs_and_tokenize.py \
+  --output-root /tmp/my_export \
+  --tokenizer-config ./data/tokenizer_specs_sp8192.json \
+  --max-train-shards 80
+```
+
+This still exports the full validation split, but stops after writing the requested number of full training shards. That is the intended path for local `sp8192` prep in this repo.

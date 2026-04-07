@@ -11,24 +11,25 @@ from prepare_submission_metadata import merge_summaries, parse_log
 
 RECORD_DELTA_NAT = 0.005
 APPROX_BPB_PER_NAT = 0.5923
-# Official competition README leaderboard snapshot as of 2026-03-26:
-# - The confirmed #1 score is 1.1194 from the accepted LeakyReLU^2 + legal score-first TTT lane.
-# - Open PR claims below that are useful research signals but are not yet confirmed leaderboard targets.
-OFFICIAL_LEADERBOARD_BEST_BPB = 1.1194
-OFFICIAL_LEADERBOARD_BEST_LABEL = "README leaderboard #1: LeakyReLU^2 + Legal Score-First TTT + Parallel Muon"
+# Official competition README / merged-leaderboard snapshot as of 2026-04-07:
+# - The confirmed #1 score is 1.11473509 from merged PR #1019.
+# - Open PR claims below are only research context and are not submission gates.
+OFFICIAL_LEADERBOARD_BEST_BPB = 1.11473509
+OFFICIAL_LEADERBOARD_BEST_LABEL = "Merged PR #1019: AR Self-Gen GPTQ + XSA-all + BigramHash 3072x112"
 CONFIRMED_WIN_GATE_BPB = OFFICIAL_LEADERBOARD_BEST_BPB
 CONFIRMED_CLEAR_MARGIN_GATE_BPB = OFFICIAL_LEADERBOARD_BEST_BPB - RECORD_DELTA_NAT * APPROX_BPB_PER_NAT
 
-# Open frontier snapshot as of 2026-03-25:
-# - PR #685 claimed 1.0366 but was closed as illegal (multi-pass min-NLL selection).
-# - PR #753 is the newest best open claim at 0.9625 via legal-looking eval-side changes.
-# - PR #758 is the strongest clean exact-upstream family we can plausibly reproduce next.
+# Recently active open-frontier snapshot as of 2026-04-07:
+# - PR #1413 is the strongest clean open legal anchor we currently trust.
+# - PR #1437 is a corrected diagnostic run, useful context but explicitly not a record claim.
+# - PR #1420's lower n-gram figure is under causality scrutiny, so do not use it as a gate.
+# - PR #685 remains a useful illegal reference point, not a target.
 CURRENT_PUBLIC_ILLEGAL_FRONTIER_BPB = 1.0366
 CURRENT_PUBLIC_ILLEGAL_FRONTIER_LABEL = "PR #685 (closed illegal)"
-CURRENT_PUBLIC_BEST_OPEN_CLAIM_BPB = 0.9625
-CURRENT_PUBLIC_BEST_OPEN_CLAIM_LABEL = "PR #753 (open, unreviewed 7-gram backoff claim)"
-CURRENT_PUBLIC_SECONDARY_OPEN_CLAIM_BPB = 1.0465
-CURRENT_PUBLIC_SECONDARY_OPEN_CLAIM_LABEL = "PR #758 (open 11L XSA-all + 7-gram exact family)"
+CURRENT_PUBLIC_BEST_OPEN_CLAIM_BPB = 1.08279384
+CURRENT_PUBLIC_BEST_OPEN_CLAIM_LABEL = "PR #1413 (open clean legal anchor: SP8192 + QK-Gain 5 + Legal Score-First TTT)"
+CURRENT_PUBLIC_SECONDARY_OPEN_CLAIM_BPB = 1.08091
+CURRENT_PUBLIC_SECONDARY_OPEN_CLAIM_LABEL = "PR #1437 (corrected diagnostic only; not a record claim)"
 PRACTICAL_OPEN_CLAIM_GATE_BPB = CURRENT_PUBLIC_BEST_OPEN_CLAIM_BPB - RECORD_DELTA_NAT * APPROX_BPB_PER_NAT
 COMPETITION_ARTIFACT_LIMIT_BYTES = 16_000_000
 COMPETITION_TRAIN_LIMIT_SECONDS = 600
@@ -55,6 +56,9 @@ ARTIFACT_ORDER = [
 
 PROXY_ORDER = [
     "baseline",
+    "upstream_pr1413_exact",
+    "upstream_pr1445_exact",
+    "upstream_pr1019_exact",
     "upstream_pr758_exact",
     "upstream_pr758_timed_exact",
     "upstream_pr758_timed_nocompile_exact",
@@ -382,6 +386,12 @@ def candidate_spec(source: str, candidate: str) -> dict[str, str]:
 
 
 def proxy_log_path(log_dir: Path, arch_candidate: str, ttt_candidate: str, seed: int) -> Path:
+    if arch_candidate == "upstream_pr1413_exact":
+        return log_dir / f"h200_upstream_pr1413_proxybudget_seed{seed}.txt"
+    if arch_candidate == "upstream_pr1445_exact":
+        return log_dir / f"h200_upstream_pr1445_proxybudget_seed{seed}.txt"
+    if arch_candidate == "upstream_pr1019_exact":
+        return log_dir / f"h200_upstream_pr1019_proxybudget_seed{seed}.txt"
     if arch_candidate == "upstream_pr758_exact":
         return log_dir / f"h200_upstream_pr758_proxy600_seed{seed}.txt"
     if arch_candidate == "upstream_pr758_timed_exact":
@@ -663,6 +673,12 @@ def choose_best_nonbaseline(results: list[dict[str, object]], rank_key, source: 
 
 
 def h100_command(root_dir: Path, arch_candidate: str, ttt_candidate: str, seed: int = 1337) -> str:
+    if arch_candidate == "upstream_pr1413_exact":
+        return f"SEED={seed} bash {root_dir / 'scripts/h100_upstream_pr1413_exact.sh'}"
+    if arch_candidate == "upstream_pr1445_exact":
+        return f"SEED={seed} bash {root_dir / 'scripts/h100_upstream_pr1445_exact.sh'}"
+    if arch_candidate == "upstream_pr1019_exact":
+        return f"SEED={seed} bash {root_dir / 'scripts/h100_upstream_pr1019_exact.sh'}"
     if arch_candidate == "upstream_pr758_exact":
         return f"SEED={seed} bash {root_dir / 'scripts/h100_upstream_pr758_exact.sh'}"
     if arch_candidate == "upstream_pr758_timed_exact":
@@ -844,6 +860,12 @@ def h100_command(root_dir: Path, arch_candidate: str, ttt_candidate: str, seed: 
 
 
 def h100_three_seed_command(root_dir: Path, arch_candidate: str, ttt_candidate: str) -> str:
+    if arch_candidate == "upstream_pr1413_exact":
+        return f"bash {root_dir / 'scripts/h100_upstream_pr1413_exact_3seed.sh'}"
+    if arch_candidate == "upstream_pr1445_exact":
+        return f"bash {root_dir / 'scripts/h100_upstream_pr1445_exact_3seed.sh'}"
+    if arch_candidate == "upstream_pr1019_exact":
+        return f"bash {root_dir / 'scripts/h100_upstream_pr1019_exact_3seed.sh'}"
     if arch_candidate == "upstream_pr758_exact":
         return f"bash {root_dir / 'scripts/h100_upstream_pr758_exact_3seed.sh'}"
     if arch_candidate == "upstream_pr758_timed_exact":
@@ -1378,24 +1400,24 @@ def main() -> None:
         )
     print()
     print(
-        "Confirmed official leaderboard best (README, 2026-03-26): "
+        "Confirmed official merged leaderboard best (2026-04-07 snapshot): "
         f"{OFFICIAL_LEADERBOARD_BEST_BPB:.4f} from {OFFICIAL_LEADERBOARD_BEST_LABEL}"
     )
     print(f"Confirmed win gate: <= {CONFIRMED_WIN_GATE_BPB:.4f}")
     print(f"Confirmed clear-margin gate (0.005 nat better): <= {CONFIRMED_CLEAR_MARGIN_GATE_BPB:.4f}")
     print(
-        "Open frontier only (not confirmed leaderboard): "
+        "Clean open legal anchor only (not merged leaderboard): "
         f"{CURRENT_PUBLIC_BEST_OPEN_CLAIM_BPB:.4f} from {CURRENT_PUBLIC_BEST_OPEN_CLAIM_LABEL}"
     )
     print(
-        "Open secondary claim: "
+        "Corrected open diagnostic: "
         f"{CURRENT_PUBLIC_SECONDARY_OPEN_CLAIM_BPB:.4f} from {CURRENT_PUBLIC_SECONDARY_OPEN_CLAIM_LABEL}"
     )
     print(
         "Closed illegal frontier (do not target): "
         f"{CURRENT_PUBLIC_ILLEGAL_FRONTIER_BPB:.4f} from {CURRENT_PUBLIC_ILLEGAL_FRONTIER_LABEL}"
     )
-    print(f"Approx open-claim gate (0.005 nat better): <= {PRACTICAL_OPEN_CLAIM_GATE_BPB:.4f}")
+    print(f"Approx clean-open-anchor gate (0.005 nat better): <= {PRACTICAL_OPEN_CLAIM_GATE_BPB:.4f}")
     print(f"Record folder: {status['record_dir']}")
     print("Constraint guardrails")
     print(f"  competition_artifact_cap_bytes={COMPETITION_ARTIFACT_LIMIT_BYTES}")

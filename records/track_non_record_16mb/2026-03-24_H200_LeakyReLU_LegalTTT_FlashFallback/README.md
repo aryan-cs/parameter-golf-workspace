@@ -11,7 +11,7 @@ This folder is our ICRN H200 reproduction and submission-prep copy of the public
 | 1×H200 NVL | Exact 80-shard run | `final_int6_sliding_window_exact` | `1.11623907` | `15,860,692` | Full train + quant + sliding eval completed |
 | 1×H200 NVL | Resumed legal TTT on saved artifact | `legal_ttt_exact` | `1.11382777` | `15,860,692` | TTT completed in a resumed eval-only pass |
 
-The `1.11382777` result is leaderboard-worthy numerically against the public `1.1194` score, but it is **not yet a valid submission candidate on the organizer-approved H200 path** because the underlying training run took `7,503,164 ms`, which is well over the `4,615,816 ms` H200-equivalent train cap. Unless organizers explicitly waive it, significance evidence would still be needed for a new SOTA claim.
+The `1.11382777` result is numerically better than the current merged official `1.11473509` leaderboard score from PR `#1019`, but it is **not yet a valid submission candidate on the organizer-approved H200 path** because the underlying training run took `7,503,164 ms`, which is well over the `4,615,816 ms` H200-equivalent train cap. It also does not clear the `0.005` nat significance margin against PR `#1019` by score alone.
 
 For current H200 development, we now treat the empirical proxy for the `8xH100` 600-second train cap as a hard dev-side guardrail:
 
@@ -193,7 +193,7 @@ ARCH_CANDIDATE=baseline TTT_CANDIDATE=baseline SEED=1337 \
 bash scripts/h100_record_push_candidate.sh
 ```
 
-and only after the exact `8xH100` seed-1337 run clears bytes, train/eval time, and `legal_ttt_exact <= 1.1144`, continue with:
+and only after the exact `8xH100` seed-1337 run clears bytes, train/eval time, and `legal_ttt_exact <= 1.1118`, continue with:
 
 ```bash
 ARCH_CANDIDATE=baseline TTT_CANDIDATE=baseline SEEDS="1337 42 2025" \
