@@ -6,7 +6,7 @@ PYTHON_BIN="${PYTHON_BIN:-$ROOT_DIR/.venv/bin/python}"
 BUILD_ROOT="${BUILD_ROOT:-$ROOT_DIR/.state/sp4096_data_build}"
 CONFIG_PATH="${CONFIG_PATH:-$ROOT_DIR/data/tokenizer_specs_sp4096.json}"
 MAX_TRAIN_SHARDS="${MAX_TRAIN_SHARDS:-143}"
-TOKENIZER_TRAIN_DOCS="${TOKENIZER_TRAIN_DOCS:-5000000}"
+TOKENIZER_TRAIN_DOCS="${TOKENIZER_TRAIN_DOCS:-}"
 REPO_ID="${MATCHED_FINEWEB_REPO_ID:-willdepueoai/parameter-golf}"
 REMOTE_ROOT="${MATCHED_FINEWEB_REMOTE_ROOT_PREFIX:-datasets}"
 REUSE_SP_MODEL_PATH="${REUSE_SP_MODEL_PATH:-}"
@@ -14,6 +14,14 @@ REUSE_SP_MODEL_PATH="${REUSE_SP_MODEL_PATH:-}"
 if [[ ! -x "$PYTHON_BIN" ]]; then
   echo "missing python interpreter at $PYTHON_BIN" >&2
   exit 1
+fi
+
+if [[ -z "$TOKENIZER_TRAIN_DOCS" ]]; then
+  if [[ -n "$REUSE_SP_MODEL_PATH" ]]; then
+    TOKENIZER_TRAIN_DOCS=100000
+  else
+    TOKENIZER_TRAIN_DOCS=5000000
+  fi
 fi
 
 mkdir -p "$ROOT_DIR/data/tokenizers" "$ROOT_DIR/data/datasets" "$BUILD_ROOT"
