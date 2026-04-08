@@ -17,6 +17,11 @@ Promoted metrics:
 - Local H200 train time: `4,511,317 ms`
 - Local H200 exact eval time: `1,978,188 ms`
 
+Packaging note:
+
+- The archived run directory is not the final submission package.
+- The clean submission package should be generated from this run before PR/submission so that only the required artifact, metadata, logs, and source files remain under the size limit.
+
 ## Compliance
 
 Approved equivalence:
@@ -66,4 +71,4 @@ Reason:
 
 ## Next Step
 
-Open the PR and submit the promoted candidate unless a new exact local run beats `1.08418021`.
+Create a clean submission package from the promoted run, validate that package, then open the PR and submit it unless a new exact local run beats `1.08418021`.

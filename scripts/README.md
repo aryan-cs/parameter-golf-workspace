@@ -12,6 +12,12 @@ If the goal is to submit the current leaderboard-targeted legal run, use the scr
 - [`salvage_packed_record_postprocess.py`](salvage_packed_record_postprocess.py): salvage or resume quantization / exact-eval postprocess from a saved run.
 - [`salvage_legal_ttt_eval.py`](salvage_legal_ttt_eval.py): rerun exact legal-TTT scoring for an existing artifact.
 
+Recommended order for the current repo state:
+
+1. Rebuild metadata from the promoted run logs.
+2. Create a clean submission snapshot from the promoted run directory.
+3. Validate the clean snapshot with [`../validate_submission.py`](../validate_submission.py).
+
 ## Current H200 PR1413 Helpers
 
 - [`icrn_h200_upstream_pr1413_proxybudget.sh`](icrn_h200_upstream_pr1413_proxybudget.sh): the stricter proxy-budget PR1413 H200 launcher used for the promoted local candidate.

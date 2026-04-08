@@ -32,5 +32,4 @@ pre_export_model.pt
 .state/
 .archive/run-snapshots/
 .archive/worktree-local-state/
-records/track_non_record_16mb/2026-03-24_H200_LeakyReLU_LegalTTT_FlashFallback/final_model.pt
-records/track_non_record_16mb/2026-03-24_H200_LeakyReLU_LegalTTT_FlashFallback/final_model_*
+records/track_non_record_16mb/

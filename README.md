@@ -16,6 +16,11 @@ The current leaderboard-targeted submission candidate is the local PR1413 rescue
 
 This candidate is currently the one to submit if we are optimizing against the live website leaderboard rather than the stronger public PR1413 reference package.
 
+Important packaging note:
+
+- The archived run directory is provenance, not the final submission package.
+- Before opening a PR or uploading a submission, create a clean package from that run and validate the clean package itself.
+
 ## H200 Equivalence
 
 Organizer-approved timing conversion:
@@ -55,17 +60,18 @@ That rerun is worse than the current fallback candidate, so it should not be use
 - `JOURNAL.md`: chronological experiment history.
 - `scripts/`: launchers, packaging helpers, salvage tools, and historical search scripts.
 - `.archive/run-snapshots/`: recovered run folders and snapshot-local logs.
-- `records/`: older local staging folders and non-record leftovers.
+- `records/`: minimal tracked notes only; bulky local record artifacts are intentionally kept out of the tracked tree.
 - `data/`: local tokenizer and dataset assets.
 - `.state/`: local build/runtime caches that are safe to prune when they are not backing active data symlinks.
 
 ## Submission Workflow
 
-Validate the current candidate:
+Do not submit the archived run directory directly. Build and validate a clean submission package first:
 
 ```bash
-python validate_submission.py \
-  /home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828
+python scripts/prepare_submission_metadata.py ...
+python scripts/create_submission_snapshot.py --validate ...
+python validate_submission.py /path/to/clean/submission/package
 ```
 
 Check current Git state before opening a PR:
