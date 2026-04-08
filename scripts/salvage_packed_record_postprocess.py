@@ -241,6 +241,7 @@ def main() -> None:
     parser.add_argument("--run-id", type=str, default="resume_postprocess")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--skip-serialize", action="store_true")
+    parser.add_argument("--only-legal-ttt", action="store_true")
     parser.add_argument("--ttt-enabled", type=int, choices=(0, 1))
     parser.add_argument("--ttt-lr", type=float)
     parser.add_argument("--ttt-epochs", type=int)
@@ -272,6 +273,8 @@ def main() -> None:
     h = build_hparams(mod, data_dir, args.run_id, template_path, artifact_path, log_path, device)
     if args.ttt_enabled is not None:
         h.ttt_enabled = bool(args.ttt_enabled)
+    if args.only_legal_ttt:
+        h.ttt_enabled = True
     if args.ttt_lr is not None:
         h.ttt_lr = args.ttt_lr
     if args.ttt_epochs is not None:
@@ -303,6 +306,7 @@ def main() -> None:
                 "eval_stride": getattr(h, "eval_stride", None),
                 "matrix_bits": getattr(h, "matrix_bits", None),
                 "embed_bits": getattr(h, "embed_bits", None),
+                "only_legal_ttt": args.only_legal_ttt,
                 "ttt_enabled": getattr(h, "ttt_enabled", None),
                 "ttt_lr": getattr(h, "ttt_lr", None),
                 "ttt_epochs": getattr(h, "ttt_epochs", None),
@@ -334,23 +338,29 @@ def main() -> None:
         torch._dynamo.reset()
         torch.cuda.empty_cache()
 
-    eval_model = mod.deserialize(h, device)
-    if getattr(h, "num_loops", 0) > 0:
-        eval_model.looping_active = True
-    compiled_eval_model = torch.compile(eval_model, dynamic=False, fullgraph=True)
-    quant_loss, quant_bpb = mod.timed_eval("quantized", mod.eval_val, h, device, val_data, compiled_eval_model)
-
     sliding_loss = None
     sliding_bpb = None
-    if getattr(h, "sliding_window_enabled", False):
-        sliding_loss, sliding_bpb = mod.timed_eval("quantized_sliding_window", mod.eval_val_sliding, h, device, val_data, eval_model)
+    quant_loss = None
+    quant_bpb = None
+    compiled_eval_model = None
+    eval_model = None
+    if not args.only_legal_ttt:
+        eval_model = mod.deserialize(h, device)
+        if getattr(h, "num_loops", 0) > 0:
+            eval_model.looping_active = True
+        compiled_eval_model = torch.compile(eval_model, dynamic=False, fullgraph=True)
+        quant_loss, quant_bpb = mod.timed_eval("quantized", mod.eval_val, h, device, val_data, compiled_eval_model)
+
+        if getattr(h, "sliding_window_enabled", False):
+            sliding_loss, sliding_bpb = mod.timed_eval("quantized_sliding_window", mod.eval_val_sliding, h, device, val_data, eval_model)
 
     legal_ttt_loss = None
     legal_ttt_bpb = None
     if getattr(h, "ttt_enabled", False):
-        del compiled_eval_model, eval_model
-        torch._dynamo.reset()
-        torch.cuda.empty_cache()
+        if compiled_eval_model is not None:
+            del compiled_eval_model, eval_model
+            torch._dynamo.reset()
+            torch.cuda.empty_cache()
         ttt_model = mod.deserialize(h, device)
         if getattr(h, "num_loops", 0) > 0:
             ttt_model.looping_active = True
