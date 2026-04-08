@@ -95,6 +95,52 @@ def log_quantized_categories(meta: dict[str, object], log) -> None:
         log(f"  {cat}: {', '.join(sorted(categories[cat]))}")
 
 
+def gptq_quantize_weight_device_aware(
+    weight: torch.Tensor,
+    hessian: torch.Tensor,
+    *,
+    clip_sigmas: float,
+    clip_range: int,
+    block_size: int = 128,
+):
+    w_orig = weight.float().clone()
+    rows, cols = w_orig.shape
+    device = w_orig.device
+    h_mat = hessian.float().clone().to(device=device)
+    dead = torch.diag(h_mat) == 0
+    h_mat[dead, dead] = 1
+    damp = 0.01 * h_mat.diag().mean()
+    h_mat.diagonal().add_(damp)
+    perm = torch.argsort(h_mat.diag(), descending=True)
+    invperm = torch.argsort(perm)
+    w_perm = w_orig[:, perm].clone()
+    w_perm[:, dead[perm]] = 0
+    h_mat = h_mat[perm][:, perm]
+    h_inv = torch.cholesky_inverse(torch.linalg.cholesky(h_mat))
+    h_inv = torch.linalg.cholesky(h_inv, upper=True)
+    row_std = w_orig.std(dim=1)
+    scale = (clip_sigmas * row_std / clip_range).clamp_min(1e-10).to(torch.float16)
+    scale_f = scale.float()
+    q_out = torch.zeros(rows, cols, dtype=torch.int8, device=device)
+    w_work = w_perm.clone()
+    for i1 in range(0, cols, block_size):
+        i2 = min(i1 + block_size, cols)
+        w_block = w_work[:, i1:i2].clone()
+        h_inv_block = h_inv[i1:i2, i1:i2]
+        err_block = torch.zeros(rows, i2 - i1, dtype=torch.float32, device=device)
+        for j in range(i2 - i1):
+            w_col = w_block[:, j]
+            d = h_inv_block[j, j]
+            q_col = torch.clamp(torch.round(w_col / scale_f), -clip_range, clip_range)
+            q_out[:, i1 + j] = q_col.to(torch.int8)
+            err = (w_col - q_col.float() * scale_f) / d
+            err_block[:, j] = err
+            w_block[:, j:] -= err.unsqueeze(1) * h_inv_block[j, j:].unsqueeze(0)
+        if i2 < cols:
+            w_work[:, i2:] -= err_block @ h_inv[i1:i2, i2:]
+    return q_out[:, invperm], scale
+
+
 def serialize_with_gpu_gptq(mod, h, base_model, code: str, device: torch.device, log):
     code_bytes = len(code.encode("utf-8"))
     if h.is_main_process:
@@ -144,7 +190,12 @@ def serialize_with_gpu_gptq(mod, h, base_model, code: str, device: torch.device,
         )
         weight = t.to(device=device, dtype=torch.float32, non_blocking=True)
         hessian = hessians[name].to(device=device, dtype=torch.float32, non_blocking=True)
-        q, s = mod.gptq_quantize_weight(weight, hessian, clip_sigmas=clip_sigmas, clip_range=clip_range)
+        q, s = gptq_quantize_weight_device_aware(
+            weight,
+            hessian,
+            clip_sigmas=clip_sigmas,
+            clip_range=clip_range,
+        )
         torch.cuda.synchronize(device)
         result[name + ".q"] = q.cpu()
         result[name + ".scale"] = s.cpu()
