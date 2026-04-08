@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import importlib.util
+import io
 import json
 import os
+import re
 import sys
+import time
 from pathlib import Path
 
 import torch
@@ -79,6 +83,97 @@ def build_model(mod, h, device: torch.device, template_path: Path):
     if getattr(h, "num_loops", 0) > 0:
         model.looping_active = True
     return model
+
+
+def log_quantized_categories(meta: dict[str, object], log) -> None:
+    categories: dict[str, set[str]] = collections.defaultdict(set)
+    for name, cat in meta.items():
+        short = re.sub(r"\.\d+$", "", re.sub(r"blocks\.\d+", "blocks", name))
+        categories[str(cat)].add(short)
+    log("Quantized weights:")
+    for cat in sorted(categories):
+        log(f"  {cat}: {', '.join(sorted(categories[cat]))}")
+
+
+def serialize_with_gpu_gptq(mod, h, base_model, code: str, device: torch.device, log):
+    code_bytes = len(code.encode("utf-8"))
+    if h.is_main_process:
+        torch.save(base_model.state_dict(), h.model_path)
+        model_bytes = os.path.getsize(h.model_path)
+        log(f"Serialized model: {model_bytes} bytes")
+        log(f"Code size: {code_bytes} bytes")
+
+    sd_state = {name: tensor.detach().contiguous() for name, tensor in base_model.state_dict().items()}
+    log("GPTQ:collecting Hessians from calibration data...")
+    t0 = time.perf_counter()
+    calib_loader = mod.ShuffledSequenceLoader(h, device)
+    hessians = mod.collect_hessians(
+        base_model,
+        calib_loader,
+        h,
+        device,
+        n_calibration_batches=h.gptq_calibration_batches,
+    )
+    log(f"GPTQ:collected {len(hessians)} Hessians in {time.perf_counter() - t0:.1f}s")
+
+    result: dict[str, torch.Tensor] = {}
+    meta: dict[str, object] = {}
+    quant_targets = 0
+    quant_done = 0
+    for name, tensor in sd_state.items():
+        t = tensor.detach()
+        if t.is_floating_point() and t.numel() > 65536:
+            quant_targets += 1
+    log(f"GPTQ:quantizing targets={quant_targets}")
+
+    for name, tensor in sd_state.items():
+        t = tensor.detach()
+        if not t.is_floating_point() or t.numel() <= 65536:
+            t_cpu = t.cpu().contiguous()
+            result[name] = t_cpu.to(torch.float16) if t_cpu.is_floating_point() else t_cpu
+            meta[name] = "passthrough (float16)"
+            continue
+
+        clip_sigmas = h.embed_clip_sigmas if "tok_emb" in name else h.matrix_clip_sigmas
+        bits = h.embed_bits if "tok_emb" in name else h.matrix_bits
+        clip_range = 2 ** (bits - 1) - 1
+        t_name_start = time.perf_counter()
+        log(
+            f"GPTQ:quantize:start {quant_done + 1}/{quant_targets} name={name} "
+            f"shape={tuple(t.shape)} bits={bits} clip_sigmas={clip_sigmas}"
+        )
+        weight = t.to(device=device, dtype=torch.float32, non_blocking=True)
+        hessian = hessians[name].to(device=device, dtype=torch.float32, non_blocking=True)
+        q, s = mod.gptq_quantize_weight(weight, hessian, clip_sigmas=clip_sigmas, clip_range=clip_range)
+        torch.cuda.synchronize(device)
+        result[name + ".q"] = q.cpu()
+        result[name + ".scale"] = s.cpu()
+        meta[name] = f"gptq (int{bits})"
+        quant_done += 1
+        log(
+            f"GPTQ:quantize:done {quant_done}/{quant_targets} name={name} "
+            f"elapsed={time.perf_counter() - t_name_start:.1f}s"
+        )
+        del weight, hessian, q, s
+        torch.cuda.empty_cache()
+
+    log_quantized_categories(meta, log)
+    log(f"compress:start codec={h.compressor}")
+    t_compress = time.perf_counter()
+    quant_buf = io.BytesIO()
+    torch.save({"w": result, "m": meta}, quant_buf)
+    quant_raw = quant_buf.getvalue()
+    log(f"compress:raw_bytes={len(quant_raw)}")
+    quant_blob = mod._compress(quant_raw, h.compressor)
+    quant_file_bytes = len(quant_blob)
+    bytes_total = quant_file_bytes + code_bytes
+    log(f"compress:done elapsed={time.perf_counter() - t_compress:.1f}s blob_bytes={quant_file_bytes}")
+    if h.is_main_process:
+        with open(h.quantized_model_path, "wb") as f:
+            f.write(quant_blob)
+        log(f"Serialized model quantized+{h.compressor}: {quant_file_bytes} bytes")
+        log(f"Total submission size quantized+{h.compressor}: {bytes_total} bytes")
+    return bytes_total, quant_file_bytes
 
 
 def main() -> None:
@@ -180,7 +275,7 @@ def main() -> None:
         pre_loss, pre_bpb = mod.timed_eval("pre-quantization post-ema", mod.eval_val, h, device, val_data, compiled_model)
 
         code = train_gpt_path.read_text(encoding="utf-8")
-        bytes_total, artifact_bytes = mod.serialize(h, base_model, code)
+        bytes_total, artifact_bytes = serialize_with_gpu_gptq(mod, h, base_model, code, device, log)
         log(f"resume_postprocess:artifact_bytes={artifact_bytes}")
         log(f"resume_postprocess:bytes_total={bytes_total}")
 
