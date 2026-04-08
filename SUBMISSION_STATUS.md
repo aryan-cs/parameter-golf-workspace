@@ -4,23 +4,25 @@
 
 Current promoted leaderboard-targeted submission:
 
-- Run folder:
+- Submission package:
+  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_H200_PR1413_SP8192_QK5_LegalTTT_1.0842`
+- Source archived run:
   `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828`
-- Exact legal-TTT log:
+- Source exact legal-TTT log:
   `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828/logs/h200_upstream_pr1413_proxybudget_seed42_resume_legal_ttt_only.txt`
 
 Promoted metrics:
 
 - Exact `val_bpb`: `1.08418021`
 - Artifact bytes: `15,968,912`
-- Total submission bytes: `15,985,631`
+- Total submission package bytes: `15,987,393`
 - Local H200 train time: `4,511,317 ms`
 - Local H200 exact eval time: `1,978,188 ms`
 
 Packaging note:
 
-- The archived run directory is not the final submission package.
-- The clean submission package should be generated from this run before PR/submission so that only the required artifact, metadata, logs, and source files remain under the size limit.
+- The clean tracked submission package has already been generated and validated.
+- The archived run directory remains as provenance only.
 
 ## Compliance
 
@@ -62,13 +64,15 @@ Reason:
 
 ## Relevant Files
 
-- Candidate metadata:
-  `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828/submission.json`
-- Candidate exact log:
+- Submission package metadata:
+  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_H200_PR1413_SP8192_QK5_LegalTTT_1.0842/submission.json`
+- Submission package log extract:
+  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_H200_PR1413_SP8192_QK5_LegalTTT_1.0842/train_and_exact_log.txt`
+- Source exact log:
   `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828/logs/h200_upstream_pr1413_proxybudget_seed42_resume_legal_ttt_only.txt`
-- Candidate train log:
+- Source train log:
   `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828/logs/h200_upstream_pr1413_proxybudget_seed42.txt`
 
 ## Next Step
 
-Create a clean submission package from the promoted run, validate that package, then open the PR and submit it unless a new exact local run beats `1.08418021`.
+Open the PR and submit the validated package unless a new exact local run beats `1.08418021`.
