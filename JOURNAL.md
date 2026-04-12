@@ -5402,3 +5402,51 @@ This file is append-only. Every meaningful code change, run, hypothesis kill, pr
 - Next step:
   - Start the full `80`-shard `sp8192` export using the reused upstream tokenizer model.
   - Let the `sp4096` lane continue as a secondary fallback while the GPU remains blocked.
+
+## 2026-04-12 15:23 UTC - Clone canivel branch, verify execution on 1xH200, and enforce the equivalent 8xH100 budget
+
+- Commit: `uncommitted`
+- Objective:
+  - Pull the external `canivel/parameter-golf` codebase the user pointed at.
+  - Recreate the published `submission/slot64-0.6951` branch locally.
+  - Confirm the trainer runs on the current H200 environment.
+  - Convert the original `600s` on `8xH100` requirement into the approved `1xH200` train cap and use it for real runs.
+- Findings:
+  - Cloned the repo to `/home/aryang9/sandbox/canivel-parameter-golf` and checked out `submission/slot64-0.6951` from commit `7296c4d`.
+  - The submission files on that branch live under a nested `parameter-golf/...` path rather than the repo root.
+  - The branch's published metadata reports:
+    - `val_bpb = 0.69510710`
+    - `training_time_ms = 595081`
+    - `slot_steps = 64`
+    - `slot_eval_time_ms = 825384`
+  - That means the published training fits the original `600s` train budget, but the published `SLOT(64)` eval does not fit the original `600s` eval budget.
+  - The local repo already contains an explicit H200 proxy conversion:
+    - `600s` on `8xH100` -> `4,615,816ms` on `1xH200`
+    - ratio `= 4,615,816 / 600,000 = 7.693026...`
+    - practical local train cap `= 4616s` (`~76.9 min`)
+  - Using the branch's own SLOT runtime note, scaling `64 -> 46` steps gives:
+    - `825,384ms * 46 / 64 = 593,244.75ms`
+    - so `SLOT_STEPS=46` is the right first budget-fitting target for the eval side.
+  - Verified the trainer runs end to end on this machine:
+    - environment: PyTorch `2.11.0+cu128`, `flash_attn_interface` importable, `NVIDIA H200 NVL`
+    - real-data smoke reached warmup and step-0 validation on the full `sp1024` dataset
+    - a mini-dataset smoke completed through train, EMA, int6 export, and final round-trip eval
+    - final mini-smoke metric: `final_int6_roundtrip_exact val_bpb: 4.00749123`
+- Command or config:
+  - Reused the existing local `sp1024` dataset/tokenizer from `/home/aryang9/sandbox/parameter-golf/data/...`.
+  - Added `/home/aryang9/sandbox/canivel-parameter-golf/run_slot64_h200_equiv.sh`:
+    - defaults `MAX_WALLCLOCK_SECONDS=4616`
+    - defaults `SLOT_STEPS=46`
+    - launches the canivel branch trainer with the local `1xH200` budget baked in
+  - Created a tiny local smoke dataset under `/home/aryang9/sandbox/canivel-parameter-golf/.smoke_data/fineweb10B_sp1024_mini` to force a fast end-to-end verification path.
+  - Launched a real capped run from `/home/aryang9/sandbox/canivel-parameter-golf/runs/slot46_h200_equiv_real` with:
+    - `RUN_ID=slot46_h200_equiv_real`
+    - `MAX_WALLCLOCK_SECONDS=4616`
+    - `SLOT_STEPS=46`
+- Result:
+  - The canivel branch is now runnable here, not just cloned.
+  - The live run is using the approved `1xH200` train proxy cap instead of the original `8xH100` shell assumptions.
+  - The next question is no longer "can it run?" but "does a budget-fitting SLOT configuration still produce a score worth pursuing versus designing something more novel ourselves?"
+- Next step:
+  - Monitor `runs/slot46_h200_equiv_real/logs/slot46_h200_equiv_real.txt` for the first real train/validation checkpoints.
+  - If the budget-fitting `SLOT_STEPS=46` lane loses too much of the claimed `0.6951`, pivot from reproduction to new work rather than sinking more time into a non-compliant `SLOT(64)` result.
