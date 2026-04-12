@@ -5460,9 +5460,10 @@ This file is append-only. Every meaningful code change, run, hypothesis kill, pr
 - Findings:
   - The capped baseline run `slot46_h200_equiv_real` is alive and has reached:
     - `step:500/20000 train_loss:2.1201 train_time:429542ms step_avg:859.08ms`
+    - `step:3500/20000 train_loss:1.8634 train_time:2697889ms step_avg:770.83ms`
   - At that observed step average, the `4616s` train cap projects to roughly:
-    - `4,615,816 / 859.08 ~= 5,373` steps
-  - That is in the same range as the branch's published `5,684`-step run, so the budget-fitting baseline is still worth carrying forward to a real metric before discarding it.
+    - `4,615,816 / 770.83 ~= 5,988` steps
+  - That remains in the same range as the branch's published `5,684`-step run, so the budget-fitting baseline is still worth carrying forward to a real metric before discarding it.
   - The first novel extension is now implemented:
     - adaptive per-window SLOT early stopping
     - new knobs:
