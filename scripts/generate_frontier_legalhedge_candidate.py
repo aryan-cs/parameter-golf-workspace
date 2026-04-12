@@ -40,6 +40,13 @@ def replace_once(text: str, old: str, new: str) -> str:
     return text.replace(old, new, 1)
 
 
+def replace_exact_count(text: str, old: str, new: str, expected: int) -> str:
+    count = text.count(old)
+    if count != expected:
+        raise RuntimeError(f"expected exactly {expected} matches, found {count} for snippet starting {old[:80]!r}")
+    return text.replace(old, new)
+
+
 def replace_between(text: str, start_marker: str, end_marker: str, replacement: str) -> str:
     start = text.index(start_marker)
     end = text.index(end_marker, start)
@@ -275,6 +282,7 @@ EVAL_REPLACEMENT = textwrap.dedent(
 
 
 def transform(code: str) -> str:
+    code = replace_exact_count(code, "with torch.inference_mode():", "with torch.no_grad():", 2)
     code = replace_once(
         code,
         "enable_looping_at=float(os.environ.get('ENABLE_LOOPING_AT',.5));min_lr=float(os.environ.get('MIN_LR',.0));",

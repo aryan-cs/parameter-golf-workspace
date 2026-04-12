@@ -13,5 +13,6 @@ The hedge path is score-first and online: it only updates its cache with already
 Status:
 
 - code staged
-- syntax generation path validated locally
+- packed smoke passed end to end, including quantization and `legal_ttt_ngram_exact`
+- proxy launcher defaults aligned to the validated SP8192 budgeted lane
 - no promoted score yet

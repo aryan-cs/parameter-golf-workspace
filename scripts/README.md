@@ -11,6 +11,7 @@ If the goal is to submit the current leaderboard-targeted legal run, use the scr
 - [`create_submission_snapshot.py`](create_submission_snapshot.py): package a clean submission-style folder from a dev run.
 - [`salvage_packed_record_postprocess.py`](salvage_packed_record_postprocess.py): salvage or resume quantization / exact-eval postprocess from a saved run.
 - [`salvage_legal_ttt_eval.py`](salvage_legal_ttt_eval.py): rerun exact legal-TTT scoring for an existing artifact.
+- [`eval_quantized_artifact.py`](eval_quantized_artifact.py): evaluate an existing quantized artifact with a candidate `train_gpt.py` without retraining.
 
 Recommended order for the current repo state:
 
