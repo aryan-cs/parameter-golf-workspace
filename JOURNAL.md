@@ -5535,3 +5535,12 @@ This file is append-only. Every meaningful code change, run, hypothesis kill, pr
 - Next step:
   - Carry `slot46_noval_adaptive2` through to real train checkpoints and eventual final eval.
   - If this lane also fails before artifact export, add explicit periodic checkpointing or split training/eval into separate restartable stages.
+
+- Timestamp: 2026-04-12 16:57 UTC
+- Commit: `a8cda40`
+- Lane: frontier audit / legal-hedge staging
+- Objective: Commit the first honest post-audit workspace batch: truthful docs, the no-GPU-reference package rename, and a new staged frontier candidate instead of pretending the old validated local package is current SOTA.
+- Command or config: Restored [README.md](/home/aryang9/sandbox/parameter-golf/README.md) and [SUBMISSION_STATUS.md](/home/aryang9/sandbox/parameter-golf/SUBMISSION_STATUS.md) so they explicitly document the current public gap (`1.0810` public top vs `1.08418021` validated local). Renamed the tracked package path to [records/track_10min_16mb/2026-04-08_PR1413_SP8192_QK5_LegalTTT_1.0842](/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_PR1413_SP8192_QK5_LegalTTT_1.0842). Added [scripts/generate_frontier_legalhedge_candidate.py](/home/aryang9/sandbox/parameter-golf/scripts/generate_frontier_legalhedge_candidate.py) to regenerate a staged packed candidate at [records/track_non_record_16mb/2026-04-12_SP8192_ParResid_LegalHedgeTTT/train_gpt.py](/home/aryang9/sandbox/parameter-golf/records/track_non_record_16mb/2026-04-12_SP8192_ParResid_LegalHedgeTTT/train_gpt.py) with PR1493-style parallel residuals plus a new legal streaming n-gram hedge inside TTT eval. Added exact/proxy launchers and validated the generator plus generated wrapper with `py_compile`/`bash -n`.
+- Result: The workspace now has a concrete next candidate family instead of only a repackaged PR1413 rescue. The baseline package is still intact and validated, but it is documented honestly as a local best rather than a record-ready claim.
+- Decision: Push this state to the workspace remote, then use the new exact/proxy launchers as the main frontier path.
+- Next step: Run the staged candidate on the equivalent proxy budget first, then promote to an exact 8xH100-style run only if its timing and early loss curve look competitive.
