@@ -5450,3 +5450,39 @@ This file is append-only. Every meaningful code change, run, hypothesis kill, pr
 - Next step:
   - Monitor `runs/slot46_h200_equiv_real/logs/slot46_h200_equiv_real.txt` for the first real train/validation checkpoints.
   - If the budget-fitting `SLOT_STEPS=46` lane loses too much of the claimed `0.6951`, pivot from reproduction to new work rather than sinking more time into a non-compliant `SLOT(64)` result.
+
+## 2026-04-12 15:35 UTC - Add adaptive SLOT as the first genuinely new lever and checkpoint the capped baseline
+
+- Commit: `uncommitted`
+- Objective:
+  - Move beyond straight reproduction by adding a defendable new eval-time idea to the canivel branch.
+  - Keep tracking whether the budget-fitting `SLOT(46)` baseline remains worth finishing.
+- Findings:
+  - The capped baseline run `slot46_h200_equiv_real` is alive and has reached:
+    - `step:500/20000 train_loss:2.1201 train_time:429542ms step_avg:859.08ms`
+  - At that observed step average, the `4616s` train cap projects to roughly:
+    - `4,615,816 / 859.08 ~= 5,373` steps
+  - That is in the same range as the branch's published `5,684`-step run, so the budget-fitting baseline is still worth carrying forward to a real metric before discarding it.
+  - The first novel extension is now implemented:
+    - adaptive per-window SLOT early stopping
+    - new knobs:
+      - `SLOT_MIN_STEPS`
+      - `SLOT_PATIENCE`
+      - `SLOT_IMPROVE_TOL`
+    - logging now reports `avg_steps` actually used during final SLOT eval
+  - A mini smoke with the adaptive SLOT patch started cleanly and reached the normal compiled startup path, but I intentionally killed it so the full capped baseline remained the only active GPU job.
+- Command or config:
+  - Patched `/home/aryang9/sandbox/canivel-parameter-golf/parameter-golf/records/track_10min_16mb/2026-04-03_11L_LeakyReLU2_XSA-all_GPTQ-AR_SLOT64_0.6951/train_gpt.py` to let SLOT stop early per batch when loss improvement flattens.
+  - Added `/home/aryang9/sandbox/canivel-parameter-golf/run_slot64_h200_equiv.sh` as the local budgeted launcher:
+    - `MAX_WALLCLOCK_SECONDS=4616`
+    - `SLOT_STEPS=46`
+  - Committed those code changes in the canivel repo as:
+    - `48f8658` — `Add H200-equivalent launcher and adaptive SLOT`
+  - Pushed that code snapshot to the workspace repo on:
+    - `research/canivel-adaptive-slot`
+- Result:
+  - We now have one concrete novel mechanism in code instead of only reproducing the external stack.
+  - The live baseline is still the right control run, while the adaptive SLOT patch is ready for the next real A/B run once the control finishes or fails.
+- Next step:
+  - Let `slot46_h200_equiv_real` continue to the first validation checkpoint at `step 4000`.
+  - If that baseline is still competitive, run the adaptive SLOT branch next as the first real novelty comparison under the same train cap.
