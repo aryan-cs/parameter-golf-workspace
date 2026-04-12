@@ -5487,3 +5487,42 @@ This file is append-only. Every meaningful code change, run, hypothesis kill, pr
 - Next step:
   - Let `slot46_h200_equiv_real` continue to the first validation checkpoint at `step 4000`.
   - If that baseline is still competitive, run the adaptive SLOT branch next as the first real novelty comparison under the same train cap.
+
+## 2026-04-12 16:40 UTC - Dead control run, no artifacts, and relaunch on the adaptive no-mid-val lane
+
+- Commit: `uncommitted`
+- Objective:
+  - Determine whether the `slot46_h200_equiv_real` control run was still alive.
+  - If not, recover immediately onto the more novel adaptive SLOT lane instead of waiting idle.
+- Findings:
+  - The control run died after the last logged checkpoint:
+    - `step:3500/20000 train_loss:1.8634 train_time:2697889ms step_avg:770.83ms`
+  - There were no final artifacts and no clean completion logs in the run directory.
+  - The dead control had no surviving trainer PID; only `ollama` remained on the GPU after exit.
+  - Detached `nohup` relaunch attempts did not keep the trainer alive in this environment, even though the shell wrapper returned a PID.
+  - Relaunching in a live foreground session works reliably, so that remains the operational pattern.
+  - The new adaptive run is now confirmed alive:
+    - run id: `slot46_noval_adaptive2`
+    - intermediate validation disabled during training: `VAL_LOSS_EVERY=0`
+    - final eval remains on `SLOT_STEPS=46`
+    - adaptive knobs:
+      - `SLOT_MIN_STEPS=8`
+      - `SLOT_PATIENCE=2`
+      - `SLOT_IMPROVE_TOL=0.00005`
+  - The adaptive run has written its startup log and appears on the GPU process list.
+- Command or config:
+  - Live adaptive relaunch:
+    - `RUN_ID=slot46_noval_adaptive2`
+    - `MAX_WALLCLOCK_SECONDS=4616`
+    - `VAL_LOSS_EVERY=0`
+    - `TRAIN_LOG_EVERY=500`
+    - `SLOT_STEPS=46`
+    - `SLOT_MIN_STEPS=8`
+    - `SLOT_PATIENCE=2`
+    - `SLOT_IMPROVE_TOL=0.00005`
+- Result:
+  - The failed control is no longer consuming time.
+  - The experiment lane has been promoted to the first genuinely novel candidate instead of staying on pure reproduction.
+- Next step:
+  - Carry `slot46_noval_adaptive2` through to real train checkpoints and eventual final eval.
+  - If this lane also fails before artifact export, add explicit periodic checkpointing or split training/eval into separate restartable stages.
