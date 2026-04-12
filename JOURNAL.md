@@ -5536,6 +5536,28 @@ This file is append-only. Every meaningful code change, run, hypothesis kill, pr
   - Carry `slot46_noval_adaptive2` through to real train checkpoints and eventual final eval.
   - If this lane also fails before artifact export, add explicit periodic checkpointing or split training/eval into separate restartable stages.
 
+## 2026-04-12 17:19 UTC - Adaptive lane reaches step 2500 and loses its early speed edge
+
+- Commit: `uncommitted`
+- Objective:
+  - Check whether the adaptive SLOT lane was still ahead of the dead control on runtime once it reached real mid-run checkpoints.
+- Findings:
+  - The adaptive run `slot46_noval_adaptive2` is alive and has reached:
+    - `step:500/20000 train_loss:2.1167 train_time:432375ms step_avg:864.75ms`
+    - `step:1000/20000 train_loss:2.0809 train_time:840036ms step_avg:840.04ms`
+    - `step:1500/20000 train_loss:1.9662 train_time:1243106ms step_avg:828.74ms`
+    - `step:2000/20000 train_loss:1.8806 train_time:1697549ms step_avg:848.77ms`
+    - `step:2500/20000 train_loss:1.8898 train_time:2275390ms step_avg:910.16ms`
+  - The early runtime advantage seen at steps `1-10` did not hold through the mid-run window.
+  - By `step 2500`, the adaptive lane is slower than the dead control was at the same checkpoint (`910.16ms` vs `764.63ms` step average).
+  - That means the current novelty patch may still be worth pursuing for final eval quality, but it is not a free runtime win on the training side.
+- Result:
+  - The adaptive run is still a valid novelty candidate.
+  - It is no longer obviously better than the control on wallclock efficiency, so the final decision will need real artifact/eval metrics rather than hopeful early-step timing.
+- Next step:
+  - Let `slot46_noval_adaptive2` continue to completion unless it dies again before artifact export.
+  - If it finishes but underperforms, redesign the novelty around evaluation-time efficiency only instead of touching the training path.
+
 - Timestamp: 2026-04-12 16:57 UTC
 - Commit: `a8cda40`
 - Lane: frontier audit / legal-hedge staging
