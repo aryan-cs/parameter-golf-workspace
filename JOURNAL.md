@@ -24,6 +24,15 @@ This file is append-only. Every meaningful code change, run, hypothesis kill, pr
 - Decision: Commit the queue-wrapper cleanup, the ignore rule, and the refreshed canonical artifact together; keep the preserved named copies as local provenance only.
 - Next step: Push `master` so `origin/master` catches up to the current local frontier history.
 
+- Timestamp: 2026-04-12 16:49 UTC
+- Commit: `e271189` + dirty workspace
+- Lane: frontier audit / new candidate staging
+- Objective: Re-ground the workspace against the actual public leaderboard, fix the packaging docs so they do not overclaim, and stage a stronger candidate family instead of pretending the validated `1.08418021` package is already enough.
+- Command or config: Verified the official `openai/parameter-golf` README leaderboard as of `2026-04-12` and confirmed the public top is `1.0810` from `2026-04-09`, ahead of the validated local `1.08418021` package. Decoded the local packed PR1413-rescue trainer plus upstream PR `#1477` / PR `#1493`, identified the missing frontier ingredients as decoder/per-block parallel residuals and the stronger `3-5` recurrence schedule, then staged workspace changes to (1) restore truthful workspace docs and (2) generate a new non-record candidate that adds PR1493-style parallel residuals on top of the local legal-TTT stack plus a new legal streaming n-gram hedge overlay for TTT evaluation.
+- Result: The repo is now aligned with reality: the best local package is documented as a validated baseline rather than an implied current record, and a new frontier lane is being staged around `parallel residuals + legal TTT + streaming hedge`.
+- Decision: Keep the renamed no-GPU-reference package as baseline provenance only. Push the workspace state, then validate the new candidate code path before considering any submission-repo copy.
+- Next step: Generate the staged candidate, add exact/proxy launchers, syntax-check it, and push the workspace branch.
+
 - Timestamp: 2026-03-25 09:24 UTC
 - Commit: `ed31c85`
 - Lane: exact-upstream PR688 / queue integrity

@@ -1,60 +1,47 @@
 # Submission Status
 
-## Promoted Candidate
+## Validated Local Best
 
-Current promoted leaderboard-targeted submission:
+Current validated local package:
 
 - Submission package:
-  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_H200_PR1413_SP8192_QK5_LegalTTT_1.0842`
+  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_PR1413_SP8192_QK5_LegalTTT_1.0842`
 - Source archived run:
-  `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828`
+  kept under `.archive/run-snapshots/`
 - Source exact legal-TTT log:
-  `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828/logs/h200_upstream_pr1413_proxybudget_seed42_resume_legal_ttt_only.txt`
+  retained in the archived source run
 
 Promoted metrics:
 
 - Exact `val_bpb`: `1.08418021`
 - Artifact bytes: `15,968,912`
 - Total submission package bytes: `15,987,393`
-- Local H200 train time: `4,511,317 ms`
-- Local H200 exact eval time: `1,978,188 ms`
 
 Packaging note:
 
 - The clean tracked submission package has already been generated and validated.
 - The archived run directory remains as provenance only.
 
-## Compliance
+## Public Frontier Check
 
-Approved equivalence:
+As of `2026-04-12`, the official `openai/parameter-golf` README leaderboard shows:
 
-- `600s` on `8xH100`
-- `4,615,816 ms` on `1xH200`
+- `1.0810` on `2026-04-09`
+- `1.0822` on `2026-04-08`
+- `1.0828` on `2026-04-06`
 
-Promoted candidate under that conversion:
+That means the validated local package at `1.08418021` is behind the current public frontier.
 
-- Train equivalent: about `586.4s` on `8xH100`
-- Eval equivalent: about `257.1s` on `8xH100`
-- Size: under `16,000,000` bytes
+## Decision
 
-This candidate is legal to submit under the approved H200 framing.
-
-## Why This Candidate
-
-This repo contains stronger public reference metadata for PR1413, but that is not the same thing as a local legal candidate produced in this workspace.
-
-For submission purposes:
-
-- The current promoted local candidate is `1.08418021`
-- It beats the live website leaderboard bar the user is targeting
-- It is legal on bytes and timing
+- Keep this package as the best fully validated local baseline.
+- Do not submit it as a new record claim while the public frontier remains lower.
+- Continue work on a stronger candidate before copying anything into the final submission repo.
 
 ## Not Promoted
 
-The later full-cap H200 rerun is not the chosen submission:
+The later full-cap rerun is not the chosen submission:
 
-- Run folder:
-  `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_fullcap_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828`
 - Exact result from its final log:
   `legal_ttt_exact val_bpb:1.10122655`
 
@@ -65,14 +52,12 @@ Reason:
 ## Relevant Files
 
 - Submission package metadata:
-  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_H200_PR1413_SP8192_QK5_LegalTTT_1.0842/submission.json`
+  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_PR1413_SP8192_QK5_LegalTTT_1.0842/submission.json`
 - Submission package log extract:
-  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_H200_PR1413_SP8192_QK5_LegalTTT_1.0842/train_and_exact_log.txt`
-- Source exact log:
-  `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828/logs/h200_upstream_pr1413_proxybudget_seed42_resume_legal_ttt_only.txt`
-- Source train log:
-  `/home/aryang9/sandbox/parameter-golf/.archive/run-snapshots/parameter-golf-pr1413-run-h200_upstream_pr1413_proxybudget_seed42/records/track_10min_16mb/2026-04-06_SP8192_QK5_LegalTTT_1.0828/logs/h200_upstream_pr1413_proxybudget_seed42.txt`
+  `/home/aryang9/sandbox/parameter-golf/records/track_10min_16mb/2026-04-08_PR1413_SP8192_QK5_LegalTTT_1.0842/train_and_exact_log.txt`
+- Source logs:
+  retained in the archived source run under `.archive/run-snapshots/`
 
 ## Next Step
 
-Open the PR and submit the validated package unless a new exact local run beats `1.08418021`.
+Stage and validate a stronger frontier candidate, then promote only if it beats the current public bar with a reproducible package.

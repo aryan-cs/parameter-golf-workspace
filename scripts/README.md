@@ -18,6 +18,12 @@ Recommended order for the current repo state:
 2. Create a clean submission snapshot from the promoted run directory.
 3. Validate the clean snapshot with [`../validate_submission.py`](../validate_submission.py).
 
+## Current Frontier Lane
+
+- [`generate_frontier_legalhedge_candidate.py`](generate_frontier_legalhedge_candidate.py): regenerate the staged parallel-residual + legal-hedge candidate from the validated packed legal-TTT source.
+- [`frontier_parresid_legalhedge_exact.sh`](frontier_parresid_legalhedge_exact.sh): exact 8xH100 launcher for the staged frontier lane.
+- [`frontier_parresid_legalhedge_proxy.sh`](frontier_parresid_legalhedge_proxy.sh): single-device equivalent-budget proxy launcher for the same lane.
+
 ## Current H200 PR1413 Helpers
 
 - [`icrn_h200_upstream_pr1413_proxybudget.sh`](icrn_h200_upstream_pr1413_proxybudget.sh): the stricter proxy-budget PR1413 H200 launcher used for the promoted local candidate.

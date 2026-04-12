@@ -8,4 +8,4 @@ Current promoted-run provenance lives under `.archive/run-snapshots/`, and the f
 
 Current tracked submission package:
 
-- `records/track_10min_16mb/2026-04-08_H200_PR1413_SP8192_QK5_LegalTTT_1.0842`
+- `records/track_10min_16mb/2026-04-08_PR1413_SP8192_QK5_LegalTTT_1.0842`
