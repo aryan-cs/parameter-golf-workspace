@@ -91,6 +91,9 @@ class Hyperparameters:
     slot_lr = float(os.environ.get("SLOT_LR", 0.010))
     slot_lr_min = float(os.environ.get("SLOT_LR_MIN", 0.001))
     slot_warmstart = float(os.environ.get("SLOT_WARMSTART", 0.85))  # 0=disabled; 0.85=warmstart from prev window
+    slot_min_steps = int(os.environ.get("SLOT_MIN_STEPS", 0))
+    slot_patience = int(os.environ.get("SLOT_PATIENCE", 0))
+    slot_improve_tol = float(os.environ.get("SLOT_IMPROVE_TOL", 1e-4))
     # Depth recurrence: repeat layers for free depth (disabled by default — costs 18% compute, hurts with fixed time budget)
     recur_layers_str = os.environ.get("RECUR_LAYERS", "").strip()
     recur_start_step = int(os.environ.get("RECUR_START_STEP", 3000))
@@ -216,7 +219,7 @@ def eval_val(
     has_leading_space_lut: Tensor,
     is_boundary_token_lut: Tensor,
     eval_seq_len: int | None = None,
-) -> tuple[float, float]:
+) -> tuple[float, float, float]:
     seq_len = eval_seq_len or args.train_seq_len
     local_batch_tokens = args.val_batch_size // (world_size * grad_accum_steps)
     if local_batch_tokens < seq_len:
@@ -800,6 +803,8 @@ def eval_val_sliding(
     loss_sum = torch.zeros((), device=device, dtype=torch.float64)
     token_count = torch.zeros((), device=device, dtype=torch.float64)
     byte_count = torch.zeros((), device=device, dtype=torch.float64)
+    step_count = torch.zeros((), device=device, dtype=torch.float64)
+    window_count = torch.zeros((), device=device, dtype=torch.float64)
     base_model.eval()
     compiled_logits = torch.compile(base_model.forward_logits, dynamic=False, fullgraph=True)
     with torch.inference_mode():
@@ -909,6 +914,9 @@ def eval_val_sliding_slot(
             logit_bias = torch.zeros(bsz, 1, proj_w.size(0), device=device, dtype=torch.float32, requires_grad=True)
         slot_opt = torch.optim.AdamW([delta, logit_bias], lr=slot_lr)
         targets_flat = y_batch.reshape(-1)
+        best_slot_loss = float("inf")
+        stale_steps = 0
+        actual_steps = 0
         for _step in range(slot_steps):
             _lr = slot_lr_min + 0.5 * (slot_lr - slot_lr_min) * (1 + math.cos(math.pi * _step / slot_steps))
             for _pg in slot_opt.param_groups: _pg['lr'] = _lr
@@ -919,6 +927,18 @@ def eval_val_sliding_slot(
                                       targets_flat, reduction="none").reshape(bsz, seq_len)
             slot_loss = (nll_opt * mask).sum() / valid_count
             slot_opt.zero_grad(); slot_loss.backward(); slot_opt.step()
+            actual_steps = _step + 1
+            if args.slot_patience > 0:
+                slot_loss_value = float(slot_loss.detach())
+                if best_slot_loss - slot_loss_value > args.slot_improve_tol:
+                    best_slot_loss = slot_loss_value
+                    stale_steps = 0
+                else:
+                    stale_steps += 1
+                if actual_steps >= max(args.slot_min_steps, 1) and stale_steps >= args.slot_patience:
+                    break
+        step_count += float(actual_steps * bsz)
+        window_count += float(bsz)
         # Save delta for warm-starting next batch
         if warmstart_alpha > 0:
             prev_delta = delta.detach()
@@ -942,9 +962,12 @@ def eval_val_sliding_slot(
         dist.all_reduce(loss_sum, op=dist.ReduceOp.SUM)
         dist.all_reduce(token_count, op=dist.ReduceOp.SUM)
         dist.all_reduce(byte_count, op=dist.ReduceOp.SUM)
+        dist.all_reduce(step_count, op=dist.ReduceOp.SUM)
+        dist.all_reduce(window_count, op=dist.ReduceOp.SUM)
     val_loss = (loss_sum / token_count).item()
     base_model.train()
-    return val_loss, val_loss / math.log(2.0) * (token_count.item() / byte_count.item())
+    avg_slot_steps = step_count.item() / max(window_count.item(), 1.0)
+    return val_loss, val_loss / math.log(2.0) * (token_count.item() / byte_count.item()), avg_slot_steps
 def _classify_param(name: str) -> str:
     if "tok_emb" in name or "lm_head" in name:
         return "embed"
@@ -1590,14 +1613,15 @@ def main() -> None:
         torch._dynamo.config.cache_size_limit = 64
         torch.cuda.synchronize()
         t_slot = time.perf_counter()
-        slot_loss, slot_bpb = eval_val_sliding_slot(
+        slot_loss, slot_bpb, slot_avg_steps = eval_val_sliding_slot(
             args, eval_model, rank, world_size, device,
             val_tokens, base_bytes_lut, has_leading_space_lut, is_boundary_token_lut,
             stride=args.eval_stride, eval_seq_len=sw_seq_len,
         )
         torch.cuda.synchronize()
         log0(f"final_slot val_loss:{slot_loss:.4f} val_bpb:{slot_bpb:.4f} "
-             f"steps:{args.slot_steps} lr:{args.slot_lr} time:{1000*(time.perf_counter()-t_slot):.0f}ms")
+             f"steps:{args.slot_steps} avg_steps:{slot_avg_steps:.2f} "
+             f"lr:{args.slot_lr} time:{1000*(time.perf_counter()-t_slot):.0f}ms")
         log0(f"final_slot_exact val_loss:{slot_loss:.8f} val_bpb:{slot_bpb:.8f}")
     if distributed:
         dist.destroy_process_group()
